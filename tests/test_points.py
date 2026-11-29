@@ -1,0 +1,148 @@
+"""Tests du format des points (identique à l'export InfluxDB de MyElectricalData v1)"""
+
+import json
+from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+import httpx
+import pytest
+
+from med_influx import points as pts
+from med_influx.influx import InfluxDB
+from med_influx.main import load_options, resolve_prices
+from med_influx.tariff import interval_minutes, parse_offpeak_ranges
+
+PDL = "12345678901234"
+UTC_TZ = ZoneInfo("UTC")
+PARIS = ZoneInfo("Europe/Paris")
+
+
+def row(day: date, value: int, interval_start: str | None = None, raw_data=None) -> SimpleNamespace:
+    return SimpleNamespace(date=day, value=value, interval_start=interval_start, raw_data=raw_data)
+
+
+def test_force_round_truncates_like_v1() -> None:
+    assert pts.force_round(1.234567, 5) == 1.23456
+    assert pts.force_round(0.0000099, 5) == 0.0
+
+
+def test_line_protocol_types_and_escaping() -> None:
+    ts = datetime(2024, 1, 15, tzinfo=UTC)
+    line = pts.to_line_protocol(
+        "ecowatt_daily", {"usage_point_id": PDL, "note": "a b,c=d"}, {"value": 2, "message": 'x "y"', "n": None}, ts
+    )
+    assert line == f'ecowatt_daily,note=a\\ b\\,c\\=d,usage_point_id={PDL} value=2i,message="x \\"y\\"" {int(ts.timestamp())}'
+    assert pts.to_line_protocol("x", {}, {"only": None}, ts) is None
+
+
+def test_localize_prefers_standard_time_like_pytz() -> None:
+    assert pts.localize(datetime(2024, 10, 27, 2, 30), PARIS).utcoffset() == timedelta(hours=1)
+    assert pts.localize(datetime(2024, 7, 1, 12), PARIS).utcoffset() == timedelta(hours=2)
+
+
+def test_daily_points() -> None:
+    (ts, line), = pts.daily_points(PDL, "consumption", [row(date(2024, 3, 5), 12345)], 0.2, UTC_TZ)
+    assert ts == datetime(2024, 3, 5, tzinfo=UTC_TZ)
+    assert line == f"consumption,month=03,usage_point_id={PDL},year=2024 Wh=12345.0,kWh=12.345,price=2.469 {int(ts.timestamp())}"
+
+
+def test_detail_points_hp_hc_and_prices() -> None:
+    prices = pts.Prices(base=0.2, hc=0.1, hp=0.3, production=0.05)
+    rows = [row(date(2024, 3, 5), 1000, "23:00", {"p": "PT30M"}), row(date(2024, 3, 5), 2000, "12:30")]
+    (ts_hc, hc), (_, hp) = pts.detail_points(PDL, "consumption", rows, prices, [(22 * 60, 6 * 60)], PARIS)
+    assert ts_hc == datetime(2024, 3, 5, 23, tzinfo=PARIS)
+    assert hc.startswith(
+        f"consumption_detail,internal=30,measure_type=HC,month=03,usage_point_id={PDL},year=2024 "
+        "W=1000.0,kW=1.0,Wh=500.0,kWh=0.5,price=0.05 "
+    )
+    assert "measure_type=HP" in hp and "price=0.3 " in hp
+
+
+def test_detail_production_and_weekend_offpeak() -> None:
+    prices = pts.Prices(production=0.1)
+    (_, line), = pts.detail_points(PDL, "production", [row(date(2024, 6, 1), 3000, "13:00")], prices, [], UTC_TZ, True)
+    # 1er juin 2024 = samedi, option HC_NUIT_WEEKEND : tout le samedi en HC
+    assert line.startswith("production_detail,internal=30,measure_type=HC,") and "Wh=1500.0,kWh=1.5,price=0.15 " in line
+
+
+def test_tempo_and_ecowatt_points() -> None:
+    (_, tempo), = pts.tempo_points(PDL, [SimpleNamespace(id="2024-01-15", color="RED")], UTC_TZ)
+    assert tempo.startswith(f'tempo,usage_point_id={PDL} color="RED" ')
+    signal = SimpleNamespace(periode=datetime(2024, 1, 15), dvalue=2, message="Tendu", values=[1] * 23 + [3])
+    points = pts.ecowatt_points(PDL, [signal], UTC_TZ)
+    assert len(points) == 25
+    assert points[0][1].startswith(f'ecowatt_daily,usage_point_id={PDL} value=2i,message="Tendu" ')
+    assert points[-1][1].startswith(f"ecowatt_detail,usage_point_id={PDL} value=3i ")
+
+
+def test_tariff_helpers() -> None:
+    assert parse_offpeak_ranges("HC (22H00-6H00)") == [(1320, 360)]
+    assert parse_offpeak_ranges(["01:30-07:30", "12:00-14:00"]) == [(90, 450), (720, 840)]
+    assert interval_minutes({"p": "PT15M"}) == 15 and interval_minutes(None) == 30
+
+
+def test_resolve_prices_options_then_offer() -> None:
+    opts = SimpleNamespace(consumption_price_base=None, consumption_price_hc=0.12, consumption_price_hp=None, production_price=None)
+    offer = SimpleNamespace(base_price=0.2, hc_price=None, hp_price=0.25)
+    prices = resolve_prices(opts, offer)
+    assert (prices.base, prices.hc, prices.hp, prices.production) == (0.2, 0.12, 0.25, 0.0)
+
+
+def test_load_options_requires_connection_settings(tmp_path) -> None:
+    path = tmp_path / "options.json"
+    path.write_text(json.dumps({"influxdb_hostname": "influxdb"}))
+    with pytest.raises(ValueError, match="influxdb_org"):
+        load_options(str(path))
+    path.write_text(json.dumps({
+        "influxdb_hostname": "influxdb", "influxdb_org": "o", "influxdb_bucket": "b", "influxdb_token": "t",
+        "postgres_password": "p",
+    }))
+    opts = load_options(str(path))
+    assert opts.influxdb_port == 8086 and opts.timezone == "UTC" and opts.consumption_price_base is None
+
+
+class FakeInflux:
+    def __init__(self, count: int = 0, retention: int = 0) -> None:
+        self.count, self.retention, self.writes = count, retention, []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        assert request.headers["Authorization"] == "Token secret"
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "pass"})
+        if request.url.path == "/api/v2/buckets":
+            rules = [{"everySeconds": self.retention}] if self.retention else []
+            return httpx.Response(200, json={"buckets": [{"name": "b", "retentionRules": rules}]})
+        if request.url.path == "/api/v2/query":
+            return httpx.Response(200, text=f",result,table,_value\n,_result,0,{self.count}\n")
+        self.writes.append(request.content.decode())
+        return httpx.Response(204)
+
+
+def make_influx(fake: FakeInflux) -> InfluxDB:
+    influx = InfluxDB("http", "influxdb", 8086, "o", "b", "secret")
+    influx.client = httpx.Client(
+        base_url=influx.url, transport=httpx.MockTransport(fake.handler), headers={"Authorization": "Token secret"}
+    )
+    return influx
+
+
+def test_sync_skips_when_counts_match() -> None:
+    fake = FakeInflux(count=2)
+    influx = make_influx(fake)
+    influx.check()
+    points = pts.daily_points(PDL, "consumption", [row(date(2024, 3, d), 1000) for d in (1, 2)], 0.2, UTC_TZ)
+    assert influx.sync("consumption", PDL, points) == 0 and fake.writes == []
+    fake.count = 1
+    assert influx.sync("consumption", PDL, points) == 2 and len(fake.writes) == 1
+
+
+def test_points_beyond_retention_are_not_sent() -> None:
+    fake = FakeInflux(retention=30 * 86400)
+    influx = make_influx(fake)
+    influx.check()
+    today = datetime.now(UTC).date()
+    points = pts.daily_points(
+        PDL, "consumption", [row(today - timedelta(days=400), 1), row(today - timedelta(days=1), 1)], 0.2, UTC_TZ
+    )
+    assert influx.sync("consumption", PDL, points) == 1

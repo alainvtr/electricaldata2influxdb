@@ -1,0 +1,56 @@
+name: "export2influxdb"
+version: "0.1.0"
+slug: "export2influxdb"
+description: "Envoie les données de l'add-on MyElectricalData new dans InfluxDB v2, au format de MyElectricalData v1"
+url: "https://github.com/alainvtr/export2influxdb"
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+init: false
+hassio_api: true
+options:
+  influxdb_scheme: "http"
+  influxdb_hostname: ""
+  influxdb_port: 8086
+  influxdb_org: ""
+  influxdb_bucket: ""
+  influxdb_token: ""
+  influxdb_verify_ssl: true
+  med_hostname: ""
+  med_api_port: 8100
+  postgres_port: 5432
+  postgres_password: ""
+  timezone: "UTC"
+  interval_minutes: 60
+  export_consumption: true
+  export_production: true
+  export_detail: true
+  export_tempo: true
+  export_ecowatt: true
+  offpeak_hours: ""
+schema:
+  influxdb_scheme: list(http|https)
+  influxdb_hostname: str
+  influxdb_port: port
+  influxdb_org: str
+  influxdb_bucket: str
+  influxdb_token: password
+  influxdb_verify_ssl: bool
+  med_hostname: str?
+  med_api_port: port
+  postgres_port: port
+  postgres_password: password
+  timezone: str
+  interval_minutes: int(15,1440)
+  export_consumption: bool
+  export_production: bool
+  export_detail: bool
+  export_tempo: bool
+  export_ecowatt: bool
+  consumption_price_base: float(0,)?
+  consumption_price_hc: float(0,)?
+  consumption_price_hp: float(0,)?
+  production_price: float(0,)?
+  offpeak_hours: str?

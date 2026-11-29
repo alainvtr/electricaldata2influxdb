@@ -1,0 +1,55 @@
+configuration:
+  influxdb_scheme:
+    name: Protocole InfluxDB
+    description: http ou https
+  influxdb_hostname:
+    name: Hostname InfluxDB
+    description: Nom d'hôte ou adresse IP du serveur InfluxDB v2
+  influxdb_port:
+    name: Port InfluxDB
+  influxdb_org:
+    name: Organisation InfluxDB
+  influxdb_bucket:
+    name: Bucket InfluxDB
+  influxdb_token:
+    name: Token InfluxDB
+    description: Token API avec droits de lecture et d'écriture sur le bucket
+  influxdb_verify_ssl:
+    name: Vérifier le certificat TLS
+  med_hostname:
+    name: Hôte de l'add-on MyElectricalData
+    description: Vide = détection automatique. Sinon, nom d'hôte affiché sur la page de l'add-on MyElectricalData new, ou adresse IP de Home Assistant
+  med_api_port:
+    name: Port de l'interface MyElectricalData
+  postgres_port:
+    name: Port PostgreSQL de MyElectricalData
+  postgres_password:
+    name: Mot de passe PostgreSQL (grafana_password)
+    description: La valeur de l'option grafana_password de l'add-on MyElectricalData new
+  timezone:
+    name: Fuseau horaire
+    description: UTC reproduit exactement les horodatages de la v1 ; Europe/Paris donne les heures exactes
+  interval_minutes:
+    name: Intervalle entre deux exports (minutes)
+  export_consumption:
+    name: Consommation
+  export_production:
+    name: Production
+  export_detail:
+    name: Courbe de charge (données détaillées)
+  export_tempo:
+    name: Tempo
+  export_ecowatt:
+    name: EcoWatt
+  consumption_price_base:
+    name: Prix kWh Base (€)
+    description: Vide = prix de l'offre choisie dans MyElectricalData
+  consumption_price_hc:
+    name: Prix kWh Heures Creuses (€)
+  consumption_price_hp:
+    name: Prix kWh Heures Pleines (€)
+  production_price:
+    name: Prix de rachat kWh (€)
+  offpeak_hours:
+    name: Heures creuses (forçage)
+    description: Vide = heures creuses du contrat. Sinon, ex. 22H00-6H00 ou 01:30-07:30;12:00-14:00
