@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -10,6 +11,9 @@ import httpx
 from .points import Point
 
 logger = logging.getLogger(__name__)
+
+RETRY_DELAYS = (2, 5, 15)
+MIN_BATCH_SIZE = 50
 
 
 class InfluxDB:
@@ -22,7 +26,7 @@ class InfluxDB:
         bucket: str,
         token: str,
         verify_ssl: bool = True,
-        batch_size: int = 5000,
+        batch_size: int = 500,
     ) -> None:
         self.url = f"{scheme}://{hostname}:{port}"
         self.org = org
@@ -63,16 +67,47 @@ class InfluxDB:
     def within_retention(self, ts: datetime) -> bool:
         return not self.retention_seconds or ts > datetime.now(UTC) - timedelta(seconds=self.retention_seconds)
 
-    def write(self, lines: list[str]) -> int:
-        for i in range(0, len(lines), self.batch_size):
-            response = self.client.post(
+    def _post(self, payload: list[str]) -> httpx.Response | None:
+        """Une requête d'écriture ; None si InfluxDB n'a pas répondu à temps"""
+        try:
+            return self.client.post(
                 "/api/v2/write",
                 params={"org": self.org, "bucket": self.bucket, "precision": "s"},
-                content="\n".join(lines[i : i + self.batch_size]).encode(),
+                content="\n".join(payload).encode(),
                 headers={"Content-Type": "text/plain; charset=utf-8"},
             )
-            if response.status_code >= 400:
+        except httpx.TimeoutException:
+            return None
+
+    def _write_batch(self, batch: list[str]) -> None:
+        """Écrit un lot, avec nouvelles tentatives ; coupe le lot en deux si InfluxDB reste trop lent
+
+        Un premier envoi d'historique crée beaucoup de shards (un par semaine par défaut) : sur une
+        petite machine, InfluxDB répond alors « timeout » (HTTP 500/503). Réécrire un point est sans
+        effet de bord (même série, même horodatage), donc on peut renvoyer un lot sans risque.
+        """
+        last_error = ""
+        for attempt, delay in enumerate(RETRY_DELAYS):
+            response = self._post(batch)
+            if response is not None and response.status_code < 400:
+                return
+            if response is not None and response.status_code < 500 and response.status_code != 429:
                 raise RuntimeError(f"InfluxDB write HTTP {response.status_code} : {response.text[:300]}")
+            last_error = "délai dépassé" if response is None else f"HTTP {response.status_code} : {response.text[:200]}"
+            if attempt < len(RETRY_DELAYS) - 1:
+                logger.warning("Écriture de %s points : %s, nouvel essai dans %s s", len(batch), last_error, delay)
+                time.sleep(delay)
+        if len(batch) > MIN_BATCH_SIZE:
+            half = len(batch) // 2
+            logger.warning("InfluxDB trop lent pour %s points : envoi en deux lots de %s", len(batch), half)
+            self._write_batch(batch[:half])
+            self._write_batch(batch[half:])
+            return
+        raise RuntimeError(f"InfluxDB write : {last_error}")
+
+    def write(self, lines: list[str]) -> int:
+        for i in range(0, len(lines), self.batch_size):
+            self._write_batch(lines[i : i + self.batch_size])
         return len(lines)
 
     def count(self, measurement: str, pdl: str, start: datetime, stop: datetime) -> int:

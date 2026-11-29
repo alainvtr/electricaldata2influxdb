@@ -146,3 +146,34 @@ def test_points_beyond_retention_are_not_sent() -> None:
         PDL, "consumption", [row(today - timedelta(days=400), 1), row(today - timedelta(days=1), 1)], 0.2, UTC_TZ
     )
     assert influx.sync("consumption", PDL, points) == 1
+
+
+def test_write_retries_then_splits_batches_on_timeout(monkeypatch) -> None:
+    monkeypatch.setattr("med_influx.influx.time.sleep", lambda _: None)
+    accepted: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        lines = request.content.decode().count("\n") + 1
+        if lines > 100:  # InfluxDB trop lent pour les gros lots
+            return httpx.Response(500, json={"code": "internal error", "message": "timeout"})
+        accepted.append(lines)
+        return httpx.Response(204)
+
+    influx = InfluxDB("http", "influxdb", 8086, "o", "b", "secret", batch_size=500)
+    influx.client = httpx.Client(base_url=influx.url, transport=httpx.MockTransport(handler))
+    assert influx.write([f"m v={i}i {i}" for i in range(700)]) == 700
+    assert sum(accepted) == 700 and max(accepted) <= 100
+
+
+def test_write_client_error_is_not_retried() -> None:
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(400, json={"message": "unable to parse"})
+
+    influx = InfluxDB("http", "influxdb", 8086, "o", "b", "secret")
+    influx.client = httpx.Client(base_url=influx.url, transport=httpx.MockTransport(handler))
+    with pytest.raises(RuntimeError, match="HTTP 400"):
+        influx.write(["bad"])
+    assert len(calls) == 1

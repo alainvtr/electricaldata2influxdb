@@ -49,6 +49,7 @@ class Options:
     consumption_price_hp: float | None
     production_price: float | None
     offpeak_hours: str
+    batch_size: int
 
 
 DEFAULTS: dict[str, Any] = {
@@ -70,6 +71,7 @@ DEFAULTS: dict[str, Any] = {
     "consumption_price_hp": None,
     "production_price": None,
     "offpeak_hours": "",
+    "batch_size": 500,
 }
 
 
@@ -113,30 +115,37 @@ def export_once(opts: Options, source: Source, influx: InfluxDB) -> dict[str, An
     tempo = source.tempo_days() if opts.export_tempo else []
     ecowatt = source.ecowatt() if opts.export_ecowatt else []
 
+    def sync(key: str, measurement: str, pdl: str, build, check_count: bool = True) -> None:
+        """Un measurement : une erreur n'empêche pas d'envoyer les suivants"""
+        try:
+            results[key] += influx.sync(measurement, pdl, build(), check_count=check_count)
+        except Exception as e:  # noqa: BLE001
+            logger.error("%s %s : export échoué : %s", pdl, measurement, e)
+            results["errors"].append(f"{pdl} {measurement}: {e}")
+
     for up in usage_points:
         pdl = up.usage_point_id
         try:
             prices = resolve_prices(opts, source.offer_prices(up.selected_offer_id))
-            ranges = parse_offpeak_ranges(opts.offpeak_hours or up.offpeak_hours)
-            weekend_offpeak = (up.pricing_option or "").strip().upper() in WEEKEND_OFFPEAK_OPTIONS
-            for direction, enabled in (("consumption", opts.export_consumption), ("production", opts.export_production)):
-                if not enabled:
-                    continue
-                price = prices.base if direction == "consumption" else prices.production
-                daily = pts.daily_points(pdl, direction, source.readings(direction, pdl, False), price, tz)
-                results[direction] += influx.sync(direction, pdl, daily)
-                if opts.export_detail:
-                    detail = pts.detail_points(
-                        pdl, direction, source.readings(direction, pdl, True), prices, ranges, tz, weekend_offpeak
-                    )
-                    results[direction] += influx.sync(f"{direction}_detail", pdl, detail)
-            if tempo:
-                results["tempo"] += influx.sync("tempo", pdl, pts.tempo_points(pdl, tempo, tz), check_count=False)
-            if ecowatt:
-                results["ecowatt"] += influx.sync("ecowatt", pdl, pts.ecowatt_points(pdl, ecowatt, tz), check_count=False)
         except Exception as e:  # noqa: BLE001
-            logger.exception("Export échoué pour le PDL %s", pdl)
-            results["errors"].append(f"{pdl}: {e}")
+            logger.error("%s : prix de l'offre illisibles (%s), prix des options ou 0", pdl, e)
+            prices = resolve_prices(opts, None)
+        ranges = parse_offpeak_ranges(opts.offpeak_hours or up.offpeak_hours)
+        weekend_offpeak = (up.pricing_option or "").strip().upper() in WEEKEND_OFFPEAK_OPTIONS
+        for direction, enabled in (("consumption", opts.export_consumption), ("production", opts.export_production)):
+            if not enabled:
+                continue
+            price = prices.base if direction == "consumption" else prices.production
+            sync(direction, direction, pdl,
+                 lambda d=direction, p=price: pts.daily_points(pdl, d, source.readings(d, pdl, False), p, tz))
+            if opts.export_detail:
+                sync(direction, f"{direction}_detail", pdl,
+                     lambda d=direction: pts.detail_points(
+                         pdl, d, source.readings(d, pdl, True), prices, ranges, tz, weekend_offpeak))
+        if tempo:
+            sync("tempo", "tempo", pdl, lambda: pts.tempo_points(pdl, tempo, tz), check_count=False)
+        if ecowatt:
+            sync("ecowatt", "ecowatt", pdl, lambda: pts.ecowatt_points(pdl, ecowatt, tz), check_count=False)
     return results
 
 
@@ -161,7 +170,7 @@ def run(opts: Options) -> None:
     while not stop_event.is_set():
         influx = InfluxDB(
             opts.influxdb_scheme, opts.influxdb_hostname, opts.influxdb_port, opts.influxdb_org,
-            opts.influxdb_bucket, opts.influxdb_token, opts.influxdb_verify_ssl,
+            opts.influxdb_bucket, opts.influxdb_token, opts.influxdb_verify_ssl, opts.batch_size,
         )
         try:
             with Source(api_url, dsn) as source:
