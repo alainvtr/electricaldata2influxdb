@@ -71,7 +71,7 @@ DEFAULTS: dict[str, Any] = {
     "consumption_price_hp": None,
     "production_price": None,
     "offpeak_hours": "",
-    "batch_size": 500,
+    "batch_size": 1000,
 }
 
 

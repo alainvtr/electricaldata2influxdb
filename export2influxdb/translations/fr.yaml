@@ -55,4 +55,4 @@ configuration:
     description: Vide = heures creuses du contrat. Sinon, ex. 22H00-6H00 ou 01:30-07:30;12:00-14:00
   batch_size:
     name: Taille des lots d'écriture
-    description: Points par requête InfluxDB (500 par défaut). Réduire si InfluxDB répond « timeout »
+    description: Points par requête InfluxDB (1000 par défaut, comme la v1). Réduire si InfluxDB répond « timeout »

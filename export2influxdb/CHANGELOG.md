@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Écritures alignées sur le mode « batching » de l'export InfluxDB de la v1 : lots de 1000 points,
+  5 nouvelles tentatives espacées de 5 s, 10 s, 20 s, 40 s et 80 s. Si InfluxDB échoue encore,
+  le lot est coupé en deux (absent de la v1, qui perdait alors le lot).
+
 ## 0.1.1
 
 - Écriture InfluxDB par lots de 500 points (option `batch_size`), avec nouvelles tentatives et découpage

@@ -29,6 +29,7 @@ Il ne modifie pas l'add-on MyElectricalData : il lit sa base PostgreSQL en lectu
 | `export_*` | Données à envoyer : consommation, production, courbe de charge, Tempo, EcoWatt |
 | `consumption_price_*`, `production_price` | Prix en €/kWh pour le champ `price`. Vides : prix de l'offre choisie dans MyElectricalData |
 | `offpeak_hours` | Vide : heures creuses du contrat. Sinon, forçage, ex. `22H00-6H00` |
+| `batch_size` | Points par requête d'écriture (1000, comme le mode « batching » de la v1). En cas d'échec, 5 nouvelles tentatives (5 s à 80 s), puis le lot est coupé en deux |
 
 ## Données envoyées
 

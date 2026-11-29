@@ -12,7 +12,9 @@ from .points import Point
 
 logger = logging.getLogger(__name__)
 
-RETRY_DELAYS = (2, 5, 15)
+# Comme le mode « batching » de la v1 (influxdb-client WriteOptions) : 1 essai + 5 nouvelles tentatives,
+# première attente 5 s (retry_interval), doublée à chaque fois (exponential_base 2), plafonnée à 125 s.
+RETRY_DELAYS = (5, 10, 20, 40, 80, 0)
 MIN_BATCH_SIZE = 50
 
 
@@ -26,7 +28,7 @@ class InfluxDB:
         bucket: str,
         token: str,
         verify_ssl: bool = True,
-        batch_size: int = 500,
+        batch_size: int = 1000,
     ) -> None:
         self.url = f"{scheme}://{hostname}:{port}"
         self.org = org
