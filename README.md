@@ -76,6 +76,23 @@ Mêmes calculs qu'en v1 (`src/models/export_influxdb.py`) :
 - **Contrôle de synchronisation** : la v1 comptait les points sans filtrer par PDL ; ici le comptage est fait par PDL.
 - **Tempo et EcoWatt** sont réécrits à chaque export (peu de points), comme en v1.
 
+## Vérifier avant de passer en production
+
+`tools/compare_buckets.py` compare deux buckets InfluxDB v2, par exemple PROD (export v1) et TEST (add-on), en deux
+passes : chaque point de PROD doit exister à l'identique en TEST, puis chaque point de TEST doit exister à l'identique en
+PROD. Il signale les points absents, les écarts de tags ou de champs, et les doublons. Il ne nécessite que Python 3.
+
+```bash
+export PROD_TOKEN=... TEST_TOKEN=...
+python3 tools/compare_buckets.py \
+  --prod-url http://IP_PROD:8086 --prod-org home --prod-bucket myelectricaldata \
+  --test-url http://IP_TEST:8086 --test-org home --test-bucket myelectricaldata \
+  --start 2026-09-01 --stop 2026-11-01 --csv ecarts.csv
+```
+
+Options utiles : `--measurements` (défaut `consumption,consumption_detail`), `--pdl`, `--ignore-fields price`,
+`--tolerance`, `--limit`. Code de sortie 0 si tout est identique.
+
 ## Tests
 
 Add-on :
