@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field
+from datetime import date
 from types import SimpleNamespace
 from typing import Any
 
@@ -112,20 +113,19 @@ class Source:
 
     # --- Relevés ---
 
-    def readings(self, direction: str, pdl: str, detailed: bool) -> list[Any]:
+    def readings(self, direction: str, pdl: str, detailed: bool, since: date | None = None) -> list[Any]:
+        """Relevés d'un PDL, triés ; à partir de since (inclus) si donné, sinon tout l'historique"""
         table = "consumption_data" if direction == "consumption" else "production_data"
-        if detailed:
-            sql = (
-                f"SELECT date, interval_start, value, raw_data FROM {table} "
-                "WHERE usage_point_id = %s AND granularity::text = 'detailed' AND interval_start IS NOT NULL "
-                "ORDER BY date, interval_start"
-            )
-        else:
-            sql = (
-                f"SELECT date, value FROM {table} "
-                "WHERE usage_point_id = %s AND granularity::text = 'daily' ORDER BY date"
-            )
-        return self._query(sql, (pdl,))
+        granularity = "detailed" if detailed else "daily"
+        columns = "date, interval_start, value, raw_data" if detailed else "date, value"
+        sql = (
+            f"SELECT {columns} FROM {table} WHERE usage_point_id = %s AND granularity::text = %s"
+            + (" AND interval_start IS NOT NULL" if detailed else "")
+            + (" AND date >= %s" if since else "")
+            + (" ORDER BY date, interval_start" if detailed else " ORDER BY date")
+        )
+        params: tuple = (pdl, granularity, since) if since else (pdl, granularity)
+        return self._query(sql, params)
 
     def tempo_days(self) -> list[Any]:
         return self._query("SELECT id, color::text AS color FROM tempo_days ORDER BY id")

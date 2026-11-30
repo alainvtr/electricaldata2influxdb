@@ -177,3 +177,91 @@ def test_write_client_error_is_not_retried() -> None:
     with pytest.raises(RuntimeError, match="HTTP 400"):
         influx.write(["bad"])
     assert len(calls) == 1
+
+
+# --- Mode incrémental ---
+
+from med_influx.main import export_once, since_day  # noqa: E402
+from med_influx.source import UsagePoint  # noqa: E402
+from med_influx.state import State  # noqa: E402
+
+
+class FakeSource:
+    def __init__(self, days: list[date]) -> None:
+        self.days = days
+        self.calls: list[tuple] = []
+
+    def usage_points(self):
+        return [UsagePoint(usage_point_id=PDL, offpeak_hours=["22:00-06:00"])]
+
+    def offer_prices(self, offer_id):
+        return None
+
+    def tempo_days(self):
+        return []
+
+    def ecowatt(self):
+        return []
+
+    def readings(self, direction, pdl, detailed, since=None):
+        self.calls.append((direction, detailed, since))
+        days = [d for d in self.days if since is None or d >= since]
+        if detailed:
+            return [row(d, 1000, "12:00") for d in days]
+        return [row(d, 1000) for d in days]
+
+
+def make_opts(tmp_path, **overrides):
+    path = tmp_path / "options.json"
+    path.write_text(json.dumps({
+        "influxdb_hostname": "influxdb", "influxdb_org": "o", "influxdb_bucket": "b", "influxdb_token": "t",
+        "postgres_password": "p", "export_tempo": False, "export_ecowatt": False, "export_production": False,
+        **overrides,
+    }))
+    return load_options(str(path))
+
+
+def test_incremental_export_reads_only_since_last_day_minus_margin(tmp_path) -> None:
+    opts = make_opts(tmp_path)
+    assert opts.full_export is False and opts.margin_days == 3
+    state = State(str(tmp_path / "state.json"))
+    influx = make_influx(FakeInflux())
+    days = [date(2026, 11, d) for d in range(1, 29)]
+    source = FakeSource(days)
+
+    export_once(opts, source, influx, state)  # sans mémoire : tout l'historique
+    assert [c[2] for c in source.calls] == [None, None]
+    assert State(str(tmp_path / "state.json")).last_day(PDL, "consumption_detail") == date(2026, 11, 28)
+
+    source.calls.clear()
+    source.days.append(date(2026, 11, 29))
+    export_once(opts, source, influx, State(str(tmp_path / "state.json")))
+    assert [c[2] for c in source.calls] == [date(2026, 11, 25), date(2026, 11, 25)]
+    assert State(str(tmp_path / "state.json")).last_day(PDL, "consumption") == date(2026, 11, 29)
+
+
+def test_full_export_option_always_reads_everything(tmp_path) -> None:
+    opts = make_opts(tmp_path, full_export=True)
+    state = State(str(tmp_path / "state.json"))
+    state.set_last_day(PDL, "consumption", date(2026, 11, 28))
+    assert since_day(opts, state, PDL, "consumption") is None
+
+
+def test_state_not_updated_when_write_fails(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("med_influx.influx.time.sleep", lambda _: None)
+    opts = make_opts(tmp_path, export_detail=False)
+    state = State(str(tmp_path / "state.json"))
+    influx = InfluxDB("http", "influxdb", 8086, "o", "b", "secret")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "pass"})
+        if request.url.path == "/api/v2/buckets":
+            return httpx.Response(200, json={"buckets": [{"name": "b"}]})
+        if request.url.path == "/api/v2/query":
+            return httpx.Response(200, text=",result,table,_value\n,_result,0,0\n")
+        return httpx.Response(400, json={"message": "refusé"})
+
+    influx.client = httpx.Client(base_url=influx.url, transport=httpx.MockTransport(handler))
+    results = export_once(opts, FakeSource([date(2026, 11, 1)]), influx, state)
+    assert results["errors"] and state.last_day(PDL, "consumption") is None

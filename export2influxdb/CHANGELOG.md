@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Mode incrémental par défaut : l'add-on mémorise, pour chaque PDL et chaque measurement, le dernier jour
+  envoyé (/data/export_state.json) et ne relit ensuite que depuis ce jour, moins `margin_days` jours
+  (3 par défaut) pour rattraper les données Enedis arrivées en retard.
+- Nouvelle option `full_export` : relire tout l'historique à chaque passage (comportement précédent).
+  Le premier passage, sans mémoire, est toujours un export total.
+
 ## 0.1.3
 
 - Le journal indique si Tempo, EcoWatt, la consommation ou la production sont désactivés, ou si

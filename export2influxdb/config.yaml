@@ -1,5 +1,5 @@
 name: "export2influxdb"
-version: "0.1.3"
+version: "0.2.0"
 slug: "export2influxdb"
 description: "Envoie les données de l'add-on MyElectricalData new dans InfluxDB v2, au format de MyElectricalData v1"
 url: "https://github.com/alainvtr/export2influxdb"
@@ -31,6 +31,8 @@ options:
   export_ecowatt: true
   offpeak_hours: ""
   batch_size: 1000
+  full_export: false
+  margin_days: 3
 schema:
   influxdb_scheme: list(http|https)
   influxdb_hostname: str
@@ -56,3 +58,5 @@ schema:
   production_price: float(0,)?
   offpeak_hours: str?
   batch_size: int(50,10000)
+  full_export: bool
+  margin_days: int(0,60)

@@ -56,3 +56,9 @@ configuration:
   batch_size:
     name: Taille des lots d'écriture
     description: Points par requête InfluxDB (1000 par défaut, comme la v1). Réduire si InfluxDB répond « timeout »
+  full_export:
+    name: Export total
+    description: Relire tout l'historique à chaque passage. Désactivé, l'add-on ne relit que depuis le dernier jour envoyé (mémorisé)
+  margin_days:
+    name: Jours relus en arrière
+    description: En mode incrémental, nombre de jours relus avant le dernier jour envoyé, pour rattraper les données Enedis arrivées en retard (3 par défaut)

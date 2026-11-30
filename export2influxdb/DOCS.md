@@ -29,6 +29,8 @@ Il ne modifie pas l'add-on MyElectricalData : il lit sa base PostgreSQL en lectu
 | `export_*` | Données à envoyer : consommation, production, courbe de charge, Tempo, EcoWatt |
 | `consumption_price_*`, `production_price` | Prix en €/kWh pour le champ `price`. Vides : prix de l'offre choisie dans MyElectricalData |
 | `offpeak_hours` | Vide : heures creuses du contrat. Sinon, forçage, ex. `22H00-6H00` |
+| `full_export` | `false` (défaut) : l'add-on mémorise le dernier jour envoyé et ne relit ensuite que depuis ce jour, moins `margin_days`. `true` : tout l'historique est relu à chaque passage. Le premier passage est toujours complet |
+| `margin_days` | Jours relus avant le dernier jour envoyé, pour rattraper les données Enedis en retard (3 par défaut) |
 | `batch_size` | Points par requête d'écriture (1000, comme le mode « batching » de la v1). En cas d'échec, 5 nouvelles tentatives (5 s à 80 s), puis le lot est coupé en deux |
 
 ## Données envoyées

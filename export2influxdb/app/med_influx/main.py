@@ -9,6 +9,7 @@ import signal
 import sys
 import threading
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -17,6 +18,7 @@ from psycopg.conninfo import make_conninfo
 from . import points as pts
 from .influx import InfluxDB
 from .source import Source, UsagePoint, discover_med_hostname
+from .state import State
 from .tariff import WEEKEND_OFFPEAK_OPTIONS, parse_offpeak_ranges
 
 logger = logging.getLogger("export2influxdb")
@@ -50,6 +52,8 @@ class Options:
     production_price: float | None
     offpeak_hours: str
     batch_size: int
+    full_export: bool
+    margin_days: int
 
 
 DEFAULTS: dict[str, Any] = {
@@ -72,6 +76,8 @@ DEFAULTS: dict[str, Any] = {
     "production_price": None,
     "offpeak_hours": "",
     "batch_size": 1000,
+    "full_export": False,
+    "margin_days": 3,
 }
 
 
@@ -104,7 +110,17 @@ def resolve_prices(opts: Options, offer: Any) -> pts.Prices:
     )
 
 
-def export_once(opts: Options, source: Source, influx: InfluxDB) -> dict[str, Any]:
+def since_day(opts: Options, state: State, pdl: str, measurement: str):
+    """Premier jour à relire : None (tout l'historique) en export total ou sans mémoire, sinon le dernier
+    jour envoyé moins margin_days (Enedis livre parfois des jours en retard ou corrigés)"""
+    if opts.full_export:
+        return None
+    last = state.last_day(pdl, measurement)
+    return last - timedelta(days=opts.margin_days) if last else None
+
+
+def export_once(opts: Options, source: Source, influx: InfluxDB, state: State | None = None) -> dict[str, Any]:
+    state = state if state is not None else State()
     tz = ZoneInfo(opts.timezone or "UTC")
     results: dict[str, Any] = {"consumption": 0, "production": 0, "tempo": 0, "ecowatt": 0, "errors": []}
     influx.check()
@@ -133,6 +149,22 @@ def export_once(opts: Options, source: Source, influx: InfluxDB) -> dict[str, An
             logger.error("%s %s : export échoué : %s", pdl, measurement, e)
             results["errors"].append(f"{pdl} {measurement}: {e}")
 
+    def sync_readings(direction: str, measurement: str, pdl: str, detailed: bool, to_points) -> None:
+        """Relevés depuis le dernier jour mémorisé (ou tout l'historique), puis mémorise le dernier jour envoyé"""
+        since = since_day(opts, state, pdl, measurement)
+        try:
+            rows = source.readings(direction, pdl, detailed, since)
+            logger.info("%s %s : %s relevés %s", pdl, measurement, len(rows),
+                        f"depuis le {since.isoformat()}" if since else "(tout l'historique)")
+            results[direction] += influx.sync(measurement, pdl, to_points(rows))
+        except Exception as e:  # noqa: BLE001
+            logger.error("%s %s : export échoué : %s", pdl, measurement, e)
+            results["errors"].append(f"{pdl} {measurement}: {e}")
+            return
+        if rows:
+            state.set_last_day(pdl, measurement, max(row.date for row in rows))
+            state.save()
+
     for up in usage_points:
         pdl = up.usage_point_id
         try:
@@ -146,12 +178,12 @@ def export_once(opts: Options, source: Source, influx: InfluxDB) -> dict[str, An
             if not enabled:
                 continue
             price = prices.base if direction == "consumption" else prices.production
-            sync(direction, direction, pdl,
-                 lambda d=direction, p=price: pts.daily_points(pdl, d, source.readings(d, pdl, False), p, tz))
+            sync_readings(direction, direction, pdl, False,
+                          lambda rows, d=direction, p=price: pts.daily_points(pdl, d, rows, p, tz))
             if opts.export_detail:
-                sync(direction, f"{direction}_detail", pdl,
-                     lambda d=direction: pts.detail_points(
-                         pdl, d, source.readings(d, pdl, True), prices, ranges, tz, weekend_offpeak))
+                sync_readings(direction, f"{direction}_detail", pdl, True,
+                              lambda rows, d=direction: pts.detail_points(
+                                  pdl, d, rows, prices, ranges, tz, weekend_offpeak))
         if tempo:
             sync("tempo", "tempo", pdl, lambda: pts.tempo_points(pdl, tempo, tz), check_count=False)
         if ecowatt:
@@ -170,6 +202,10 @@ def run(opts: Options) -> None:
     dsn = make_conninfo(
         host=host, port=opts.postgres_port, dbname="myelectricaldata_client", user="grafana_ro",
         password=opts.postgres_password,
+    )
+    logger.info(
+        "Mode : %s", "export total à chaque passage" if opts.full_export
+        else f"incrémental (depuis le dernier jour envoyé, moins {opts.margin_days} jours)",
     )
     logger.info("Source : %s (API %s, PostgreSQL %s:%s)", host, api_url, host, opts.postgres_port)
     logger.info(
