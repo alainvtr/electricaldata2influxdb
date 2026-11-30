@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Iterable
 from zoneinfo import ZoneInfo
 
-from .tariff import interval_minutes, is_offpeak
+from .tariff import Offpeak, interval_minutes, is_offpeak
 
 Point = tuple[datetime, str]
 
@@ -106,7 +106,7 @@ def detail_points(
     direction: str,
     rows: Iterable[Any],
     prices: Prices,
-    offpeak_ranges: list[tuple[int, int]],
+    offpeak_ranges: Offpeak,
     tz: ZoneInfo,
     weekend_offpeak: bool = False,
 ) -> list[Point]:
@@ -124,7 +124,7 @@ def detail_points(
         kwatt = watt / 1000
         watth = watt / (60 / interval)
         kwatth = watth / 1000
-        measure_type = "HC" if is_offpeak(row.date, local.hour, local.minute, offpeak_ranges, weekend_offpeak) else "HP"
+        measure_type = "HC" if is_offpeak(local.date(), local.hour, local.minute, offpeak_ranges, weekend_offpeak) else "HP"
         if direction == "consumption":
             price = prices.hc if measure_type == "HC" else prices.hp
         else:

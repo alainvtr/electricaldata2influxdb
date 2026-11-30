@@ -283,3 +283,23 @@ def test_log_shows_mode_and_counts(tmp_path, caplog) -> None:
     assert "mode incrémental depuis le 2026-11-25" in caplog.text
     assert "4 relevés dans MyElectricalData, du 2026-11-25 au 2026-11-28" in caplog.text
     assert results["read"] == 4
+
+
+def test_usage_point_settings_reproduce_v1_config(tmp_path) -> None:
+    """Prix et heures creuses par PDL et par jour, comme offpeak_hours_0..6 et les prix de la config v1"""
+    from med_influx.main import pdl_options, resolve_offpeak, resolve_prices
+
+    opts = make_opts(tmp_path, consumption_price_base=0.2, usage_points=[{
+        "usage_point_id": PDL, "consumption_price_hc": 0.15, "consumption_price_hp": 0.21,
+        **{f"offpeak_hours_{i}": "1H00-7H00;15H00-17H00" for i in range(5)},
+        "offpeak_hours_5": "22H00-6H00;12H00-14H00", "offpeak_hours_6": "",
+    }])
+    pdl_opts = pdl_options(opts, PDL)
+    prices = resolve_prices(opts, SimpleNamespace(base_price=1, hc_price=1, hp_price=1), pdl_opts)
+    assert (prices.base, prices.hc, prices.hp) == (0.2, 0.15, 0.21)
+    ranges, _ = resolve_offpeak(opts, UsagePoint(usage_point_id=PDL, offpeak_hours=["22:00-06:00"]), pdl_opts)
+    monday, saturday, sunday = date(2026, 9, 7), date(2026, 9, 12), date(2026, 9, 13)
+    rows = [row(monday, 1000, "06:30"), row(monday, 1000, "07:00"), row(monday, 1000, "16:30"),
+            row(saturday, 1000, "12:00"), row(sunday, 1000, "01:00")]
+    lines = [line for _, line in pts.detail_points(PDL, "consumption", rows, prices, ranges, ZoneInfo("UTC"))]
+    assert [("measure_type=HC" in line) for line in lines] == [True, False, True, True, False]

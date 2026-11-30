@@ -70,7 +70,9 @@ Mêmes calculs qu'en v1 (`src/models/export_influxdb.py`) :
 - **Prix** : la v1 les lisait dans sa configuration. Ici ils se règlent dans les options ; laissés vides, ils viennent de
   l'offre choisie pour le PDL dans la v2 (prix Base, HC, HP simples, sans Tempo ni saisons).
 - **Heures creuses** : prises dans le PDL de MyElectricalData (contrat Enedis), forçables par l'option `offpeak_hours`
-  de l'add-on, et non plus saisies jour par jour comme en v1.
+  de l'add-on, ou jour par jour et PDL par PDL comme en v1 avec l'option `usage_points`.
+- **Prix et heures creuses identiques à la v1** : recopier la section de chaque PDL du `config.yaml` v1 dans
+  `usage_points` (voir [DOCS.md](export2influxdb/DOCS.md)).
 - **`production_detail`** : en v1 ce measurement plantait (variable `measure_type` non définie) et interrompait la suite de
   l'export. Ici il est envoyé, avec `measure_type` calculé comme pour la consommation.
 - **Contrôle de synchronisation** : la v1 comptait les points sans filtrer par PDL ; ici le comptage est fait par PDL.

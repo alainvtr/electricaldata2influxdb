@@ -62,3 +62,6 @@ configuration:
   margin_days:
     name: Jours relus en arrière
     description: En mode incrémental, nombre de jours relus avant le dernier jour envoyé, pour rattraper les données Enedis arrivées en retard (3 par défaut)
+  usage_points:
+    name: Réglages par PDL (comme la configuration v1)
+    description: "Pour reproduire la v1 : une entrée par PDL avec usage_point_id, ses prix (consumption_price_base, consumption_price_hc, consumption_price_hp, production_price) et ses heures creuses par jour, offpeak_hours_0 (lundi) à offpeak_hours_6 (dimanche), ex. 22H00-6H00;12H00-14H00. Ces valeurs priment sur les autres options"

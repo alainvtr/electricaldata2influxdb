@@ -13,3 +13,6 @@ configuration:
   timezone:
     name: Time zone
     description: UTC matches v1 timestamps exactly; Europe/Paris gives local times
+  usage_points:
+    name: Per-PDL settings (as in the v1 configuration)
+    description: "To reproduce v1: one entry per PDL with usage_point_id, its prices (consumption_price_base, consumption_price_hc, consumption_price_hp, production_price) and its off-peak hours per day, offpeak_hours_0 (Monday) to offpeak_hours_6 (Sunday), e.g. 22H00-6H00;12H00-14H00. These values override the other options"

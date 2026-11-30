@@ -20,7 +20,7 @@ from . import points as pts
 from .influx import InfluxDB, SyncResult
 from .source import Source, UsagePoint, discover_med_hostname
 from .state import State
-from .tariff import WEEKEND_OFFPEAK_OPTIONS, parse_offpeak_ranges
+from .tariff import WEEKEND_OFFPEAK_OPTIONS, Offpeak, format_ranges, parse_offpeak_ranges
 
 logger = logging.getLogger("export2influxdb")
 OPTIONS_PATH = os.environ.get("OPTIONS_PATH", "/data/options.json")
@@ -55,6 +55,7 @@ class Options:
     batch_size: int
     full_export: bool
     margin_days: int
+    usage_points: list[dict[str, Any]]
 
 
 DEFAULTS: dict[str, Any] = {
@@ -79,6 +80,7 @@ DEFAULTS: dict[str, Any] = {
     "batch_size": 1000,
     "full_export": False,
     "margin_days": 3,
+    "usage_points": [],
 }
 
 
@@ -92,23 +94,62 @@ def load_options(path: str = OPTIONS_PATH) -> Options:
     return Options(**{k: raw.get(k) for k in Options.__dataclass_fields__})
 
 
-def resolve_prices(opts: Options, offer: Any) -> pts.Prices:
-    """Prix des options de l'add-on, sinon de l'offre choisie pour le PDL, sinon 0"""
+def pdl_options(opts: Options, pdl: str) -> dict[str, Any]:
+    """Réglages propres à un PDL (option usage_points), comme la section du PDL dans la configuration v1"""
+    for item in opts.usage_points or []:
+        if str(item.get("usage_point_id", "")).strip() == pdl:
+            return {k: v for k, v in item.items() if v not in (None, "")}
+    return {}
 
-    def pick(value: float | None, attr: str | None) -> float:
-        if value is not None:
-            return float(value)
+
+PRICE_KEYS = ("consumption_price_base", "consumption_price_hc", "consumption_price_hp", "production_price")
+
+
+def resolve_prices(opts: Options, offer: Any, pdl_opts: dict[str, Any] | None = None) -> pts.Prices:
+    """Prix du PDL (usage_points), sinon des options globales, sinon de l'offre choisie pour le PDL, sinon 0"""
+    pdl_opts = pdl_opts or {}
+
+    def pick(key: str, attr: str | None) -> float:
+        for value in (pdl_opts.get(key), getattr(opts, key)):
+            if value is not None:
+                return float(value)
         if offer is not None and attr and getattr(offer, attr, None) is not None:
             return float(getattr(offer, attr))
         return 0.0
 
-    base = pick(opts.consumption_price_base, "base_price")
+    base = pick("consumption_price_base", "base_price")
     return pts.Prices(
         base=base,
-        hc=pick(opts.consumption_price_hc, "hc_price") or base,
-        hp=pick(opts.consumption_price_hp, "hp_price") or base,
-        production=pick(opts.production_price, None),
+        hc=pick("consumption_price_hc", "hc_price") or base,
+        hp=pick("consumption_price_hp", "hp_price") or base,
+        production=pick("production_price", None),
     )
+
+
+def price_source(opts: Options, offer: Any, pdl_opts: dict[str, Any]) -> str:
+    if any(k in pdl_opts for k in PRICE_KEYS):
+        return "réglages du PDL (usage_points)"
+    if any(getattr(opts, k) is not None for k in PRICE_KEYS):
+        return "options de l'add-on"
+    return "offre choisie dans MyElectricalData" if offer is not None else "aucune offre choisie : prix à 0"
+
+
+def resolve_offpeak(opts: Options, up: UsagePoint, pdl_opts: dict[str, Any]) -> tuple[Offpeak, str]:
+    """Heures creuses : par jour (offpeak_hours_0..6 du PDL, comme la v1), sinon option offpeak_hours,
+    sinon plages du contrat lues dans MyElectricalData"""
+    days = {i: pdl_opts.get(f"offpeak_hours_{i}") for i in range(7)}
+    if any(days.values()):
+        return {i: parse_offpeak_ranges(v) for i, v in days.items()}, "réglages du PDL (offpeak_hours_0 à 6)"
+    if opts.offpeak_hours:
+        return parse_offpeak_ranges(opts.offpeak_hours), "option offpeak_hours"
+    return parse_offpeak_ranges(up.offpeak_hours), f"contrat dans MyElectricalData ({up.offpeak_hours!r})"
+
+
+def describe_offpeak(offpeak: Offpeak) -> str:
+    if not isinstance(offpeak, dict):
+        return format_ranges(offpeak)
+    names = ("lun", "mar", "mer", "jeu", "ven", "sam", "dim")
+    return ", ".join(f"{names[i]} {format_ranges(offpeak[i])}" for i in range(7))
 
 
 def since_day(opts: Options, state: State, pdl: str, measurement: str):
@@ -201,13 +242,22 @@ def export_once(opts: Options, source: Source, influx: InfluxDB, state: State | 
 
     for up in usage_points:
         pdl = up.usage_point_id
+        pdl_opts = pdl_options(opts, pdl)
         try:
-            prices = resolve_prices(opts, source.offer_prices(up.selected_offer_id))
+            offer = source.offer_prices(up.selected_offer_id)
         except Exception as e:  # noqa: BLE001
-            logger.error("%s : prix de l'offre illisibles (%s), prix des options ou 0", pdl, e)
-            prices = resolve_prices(opts, None)
-        ranges = parse_offpeak_ranges(opts.offpeak_hours or up.offpeak_hours)
-        weekend_offpeak = (up.pricing_option or "").strip().upper() in WEEKEND_OFFPEAK_OPTIONS
+            logger.error("%s : prix de l'offre illisibles (%s)", pdl, e)
+            offer = None
+        prices = resolve_prices(opts, offer, pdl_opts)
+        ranges, offpeak_from = resolve_offpeak(opts, up, pdl_opts)
+        weekend_offpeak = not isinstance(ranges, dict) and (
+            (up.pricing_option or "").strip().upper() in WEEKEND_OFFPEAK_OPTIONS)
+        logger.info("%s : prix base %s, HC %s, HP %s, production %s €/kWh (source : %s)", pdl, prices.base,
+                    prices.hc, prices.hp, prices.production, price_source(opts, offer, pdl_opts))
+        logger.info("%s : heures creuses %s%s (source : %s)", pdl, describe_offpeak(ranges),
+                    ", samedi et dimanche entiers" if weekend_offpeak else "", offpeak_from)
+        if opts.export_detail and opts.export_consumption and not ranges:
+            logger.warning("%s : aucune plage d'heures creuses, toute la courbe de charge sera en HP", pdl)
         for direction, enabled in (("consumption", opts.export_consumption), ("production", opts.export_production)):
             if not enabled:
                 continue

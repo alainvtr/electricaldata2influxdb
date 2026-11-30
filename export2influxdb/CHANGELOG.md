@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2
+
+- Nouvelle option `usage_points` : prix et heures creuses par PDL, et heures creuses jour par jour
+  (`offpeak_hours_0` à `offpeak_hours_6`), comme la configuration de la v1, pour obtenir exactement
+  les mêmes `measure_type` et `price` que la v1.
+- Le journal affiche, pour chaque PDL, les prix et les heures creuses utilisés et leur source, et
+  avertit quand aucune plage d'heures creuses n'est connue (toute la courbe de charge passe alors en HP).
+
 ## 0.2.1
 
 - Journal plus lisible : lignes de démarrage (version et options, sans les secrets) et d'arrêt, début et fin

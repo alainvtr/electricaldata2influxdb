@@ -59,10 +59,24 @@ def parse_offpeak_ranges(raw: Any) -> list[tuple[int, int]]:
     return []
 
 
-def is_offpeak(day: date, hour: int, minute: int, ranges: list[tuple[int, int]], weekend_offpeak: bool = False) -> bool:
+Ranges = list[tuple[int, int]]
+# Plages communes à tous les jours, ou par jour de la semaine (0 = lundi), comme offpeak_hours_0..6 de la v1
+Offpeak = Ranges | dict[int, Ranges]
+
+
+def ranges_for_day(offpeak: Offpeak, day: date) -> Ranges:
+    return offpeak.get(day.weekday(), []) if isinstance(offpeak, dict) else offpeak
+
+
+def format_ranges(ranges: Ranges) -> str:
+    return ";".join(f"{s // 60:02d}:{s % 60:02d}-{e // 60:02d}:{e % 60:02d}" for s, e in ranges) or "aucune"
+
+
+def is_offpeak(day: date, hour: int, minute: int, ranges: Offpeak, weekend_offpeak: bool = False) -> bool:
     """Début de plage inclus, fin exclue (comme is_between de la v1)"""
     if weekend_offpeak and day.weekday() >= 5:
         return True
+    ranges = ranges_for_day(ranges, day)
     t = hour * 60 + minute
     for start, end in ranges:
         if start > end:

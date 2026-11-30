@@ -31,7 +31,33 @@ Il ne modifie pas l'add-on MyElectricalData : il lit sa base PostgreSQL en lectu
 | `offpeak_hours` | Vide : heures creuses du contrat. Sinon, forçage, ex. `22H00-6H00` |
 | `full_export` | `false` (défaut) : l'add-on mémorise le dernier jour envoyé et ne relit ensuite que depuis ce jour, moins `margin_days`. `true` : tout l'historique est relu à chaque passage. Le premier passage est toujours complet |
 | `margin_days` | Jours relus avant le dernier jour envoyé, pour rattraper les données Enedis en retard (3 par défaut) |
+| `usage_points` | Réglages par PDL, repris de la configuration v1 (voir ci-dessous). Ils priment sur les options précédentes |
 | `batch_size` | Points par requête d'écriture (1000, comme le mode « batching » de la v1). En cas d'échec, 5 nouvelles tentatives (5 s à 80 s), puis le lot est coupé en deux |
+
+## Reproduire exactement la v1
+
+La v1 prenait les prix et les heures creuses dans sa propre configuration, PDL par PDL et jour par jour. Sans ces
+réglages, l'add-on utilise l'offre et les heures creuses connues de MyElectricalData v2, qui peuvent différer : le
+tag `measure_type` et le champ `price` ne sont alors pas identiques à la v1. Pour les retrouver, recopiez les valeurs
+de la section de chaque PDL du `config.yaml` de la v1 dans `usage_points` (onglet Configuration, mode YAML) :
+
+```yaml
+usage_points:
+  - usage_point_id: "12345678901234"
+    consumption_price_base: 0.1952
+    consumption_price_hc: 0.1635
+    consumption_price_hp: 0.2081
+    offpeak_hours_0: "1H00-7H00;15H00-17H00"   # lundi
+    offpeak_hours_1: "1H00-7H00;15H00-17H00"
+    offpeak_hours_2: "1H00-7H00;15H00-17H00"
+    offpeak_hours_3: "1H00-7H00;15H00-17H00"
+    offpeak_hours_4: "1H00-7H00;15H00-17H00"
+    offpeak_hours_5: "1H00-7H00;15H00-17H00"
+    offpeak_hours_6: "1H00-7H00;15H00-17H00"   # dimanche
+```
+
+Au début de chaque export, le journal affiche pour chaque PDL les prix et les heures creuses utilisés, et leur source.
+Après une modification, passez `full_export` à `true` le temps d'un export pour réécrire l'historique.
 
 ## Données envoyées
 
