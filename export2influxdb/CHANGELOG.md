@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- Journal plus lisible : lignes de démarrage (version et options, sans les secrets) et d'arrêt, début et fin
+  de chaque export numérotés, avec durée et totaux.
+- Pour chaque measurement : mode utilisé (incrémental depuis tel jour, ou total au premier passage ou avec
+  `full_export`), période relue, puis points lus, déjà présents dans InfluxDB et envoyés.
+- Heure du prochain export affichée.
+
 ## 0.2.0
 
 - Mode incrémental par défaut : l'add-on mémorise, pour chaque PDL et chaque measurement, le dernier jour

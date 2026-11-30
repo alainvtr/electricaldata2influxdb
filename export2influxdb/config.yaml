@@ -1,5 +1,5 @@
 name: "export2influxdb"
-version: "0.2.0"
+version: "0.2.1"
 slug: "export2influxdb"
 description: "Envoie les données de l'add-on MyElectricalData new dans InfluxDB v2, au format de MyElectricalData v1"
 url: "https://github.com/alainvtr/export2influxdb"

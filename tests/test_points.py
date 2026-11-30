@@ -265,3 +265,21 @@ def test_state_not_updated_when_write_fails(tmp_path, monkeypatch) -> None:
     influx.client = httpx.Client(base_url=influx.url, transport=httpx.MockTransport(handler))
     results = export_once(opts, FakeSource([date(2026, 11, 1)]), influx, state)
     assert results["errors"] and state.last_day(PDL, "consumption") is None
+
+
+def test_log_shows_mode_and_counts(tmp_path, caplog) -> None:
+    caplog.set_level("INFO")
+    opts = make_opts(tmp_path, export_detail=False)
+    fake = FakeInflux()
+    influx = make_influx(fake)
+    source = FakeSource([date(2026, 11, d) for d in range(1, 29)])
+
+    results = export_once(opts, source, influx, State(str(tmp_path / "state.json")))
+    assert "mode total (premier passage, aucun jour mémorisé)" in caplog.text
+    assert results["read"] == 28 and results["sent"] == 28
+
+    caplog.clear()
+    results = export_once(opts, source, influx, State(str(tmp_path / "state.json")))
+    assert "mode incrémental depuis le 2026-11-25" in caplog.text
+    assert "4 relevés dans MyElectricalData, du 2026-11-25 au 2026-11-28" in caplog.text
+    assert results["read"] == 4

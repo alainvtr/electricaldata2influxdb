@@ -8,15 +8,16 @@ import os
 import signal
 import sys
 import threading
+import time
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from psycopg.conninfo import make_conninfo
 
 from . import points as pts
-from .influx import InfluxDB
+from .influx import InfluxDB, SyncResult
 from .source import Source, UsagePoint, discover_med_hostname
 from .state import State
 from .tariff import WEEKEND_OFFPEAK_OPTIONS, parse_offpeak_ranges
@@ -119,32 +120,61 @@ def since_day(opts: Options, state: State, pdl: str, measurement: str):
     return last - timedelta(days=opts.margin_days) if last else None
 
 
+def describe_mode(opts: Options, state: State, pdl: str, measurement: str) -> str:
+    """Mode de lecture d'un measurement, pour le journal"""
+    if opts.full_export:
+        return "total (option full_export)"
+    last = state.last_day(pdl, measurement)
+    if not last:
+        return "total (premier passage, aucun jour mémorisé)"
+    since = last - timedelta(days=opts.margin_days)
+    return (f"incrémental depuis le {since.isoformat()} "
+            f"(dernier jour envoyé {last.isoformat()} moins {opts.margin_days} j)")
+
+
+def describe_result(result: SyncResult, check_count: bool = True) -> str:
+    """Bilan d'un measurement, pour le journal : lus, déjà présents, envoyés"""
+    parts = [f"{result.read} points lus"]
+    if result.kept < result.read:
+        parts.append(f"{result.read - result.kept} hors rétention du bucket")
+    if result.kept == 0:
+        return ", ".join(parts) + " : rien à envoyer"
+    if not check_count:
+        return ", ".join(parts) + f", {result.sent} réécrits"
+    parts.append(f"{result.existing} déjà dans InfluxDB")
+    if result.sent == 0:
+        return ", ".join(parts) + " : déjà à jour, rien envoyé"
+    return ", ".join(parts) + f" : {result.sent} envoyés"
+
+
 def export_once(opts: Options, source: Source, influx: InfluxDB, state: State | None = None) -> dict[str, Any]:
     state = state if state is not None else State()
     tz = ZoneInfo(opts.timezone or "UTC")
-    results: dict[str, Any] = {"consumption": 0, "production": 0, "tempo": 0, "ecowatt": 0, "errors": []}
+    results: dict[str, Any] = {"measurements": 0, "read": 0, "existing": 0, "sent": 0, "errors": []}
     influx.check()
 
     usage_points: list[UsagePoint] = source.usage_points()
     if not usage_points:
         logger.warning("Aucun point de livraison trouvé dans l'add-on MyElectricalData")
+    else:
+        logger.info("Points de livraison : %s", ", ".join(up.usage_point_id for up in usage_points))
     tempo = source.tempo_days() if opts.export_tempo else []
     ecowatt = source.ecowatt() if opts.export_ecowatt else []
     for label, enabled, rows in (("Tempo", opts.export_tempo, tempo), ("EcoWatt", opts.export_ecowatt, ecowatt)):
-        if not enabled:
-            logger.info("%s : désactivé dans les options", label)
-        elif not rows:
+        if enabled and not rows:
             logger.warning("%s : aucune donnée dans MyElectricalData, rien à envoyer", label)
-        else:
-            logger.info("%s : %s jours dans MyElectricalData", label, len(rows))
-    for label, enabled in (("Production", opts.export_production), ("Consommation", opts.export_consumption)):
-        if not enabled:
-            logger.info("%s : désactivée dans les options", label)
 
-    def sync(key: str, measurement: str, pdl: str, build, check_count: bool = True) -> None:
-        """Un measurement : une erreur n'empêche pas d'envoyer les suivants"""
+    def record(pdl: str, measurement: str, result: SyncResult, check_count: bool = True) -> None:
+        results["measurements"] += 1
+        results["read"] += result.read
+        results["existing"] += result.existing or 0
+        results["sent"] += result.sent
+        logger.info("%s %s : %s", pdl, measurement, describe_result(result, check_count))
+
+    def sync(measurement: str, pdl: str, build) -> None:
+        """Tempo, EcoWatt : réécrits à chaque passage ; une erreur n'empêche pas d'envoyer les suivants"""
         try:
-            results[key] += influx.sync(measurement, pdl, build(), check_count=check_count)
+            record(pdl, measurement, influx.sync_stats(measurement, pdl, build(), check_count=False), False)
         except Exception as e:  # noqa: BLE001
             logger.error("%s %s : export échoué : %s", pdl, measurement, e)
             results["errors"].append(f"{pdl} {measurement}: {e}")
@@ -152,11 +182,15 @@ def export_once(opts: Options, source: Source, influx: InfluxDB, state: State | 
     def sync_readings(direction: str, measurement: str, pdl: str, detailed: bool, to_points) -> None:
         """Relevés depuis le dernier jour mémorisé (ou tout l'historique), puis mémorise le dernier jour envoyé"""
         since = since_day(opts, state, pdl, measurement)
+        logger.info("%s %s : mode %s", pdl, measurement, describe_mode(opts, state, pdl, measurement))
         try:
             rows = source.readings(direction, pdl, detailed, since)
-            logger.info("%s %s : %s relevés %s", pdl, measurement, len(rows),
-                        f"depuis le {since.isoformat()}" if since else "(tout l'historique)")
-            results[direction] += influx.sync(measurement, pdl, to_points(rows))
+            if rows:
+                logger.info("%s %s : %s relevés dans MyElectricalData, du %s au %s", pdl, measurement, len(rows),
+                            min(r.date for r in rows).isoformat(), max(r.date for r in rows).isoformat())
+            else:
+                logger.info("%s %s : aucun relevé dans MyElectricalData sur cette période", pdl, measurement)
+            record(pdl, measurement, influx.sync_stats(measurement, pdl, to_points(rows)))
         except Exception as e:  # noqa: BLE001
             logger.error("%s %s : export échoué : %s", pdl, measurement, e)
             results["errors"].append(f"{pdl} {measurement}: {e}")
@@ -185,10 +219,40 @@ def export_once(opts: Options, source: Source, influx: InfluxDB, state: State | 
                               lambda rows, d=direction: pts.detail_points(
                                   pdl, d, rows, prices, ranges, tz, weekend_offpeak))
         if tempo:
-            sync("tempo", "tempo", pdl, lambda: pts.tempo_points(pdl, tempo, tz), check_count=False)
+            sync("tempo", pdl, lambda: pts.tempo_points(pdl, tempo, tz))
         if ecowatt:
-            sync("ecowatt", "ecowatt", pdl, lambda: pts.ecowatt_points(pdl, ecowatt, tz), check_count=False)
+            sync("ecowatt", pdl, lambda: pts.ecowatt_points(pdl, ecowatt, tz))
     return results
+
+
+VERSION = os.environ.get("ADDON_VERSION") or "inconnue"
+
+
+def enabled_list(opts: Options) -> str:
+    names = [("consommation", opts.export_consumption), ("production", opts.export_production),
+             ("courbe de charge", opts.export_detail), ("Tempo", opts.export_tempo), ("EcoWatt", opts.export_ecowatt)]
+    on = [n for n, e in names if e]
+    off = [n for n, e in names if not e]
+    return ", ".join(on or ["rien"]) + (f" (désactivés : {', '.join(off)})" if off else "")
+
+
+def log_options(opts: Options) -> None:
+    def price(v: float | None) -> str:
+        return "offre MyElectricalData" if v is None else f"{v} €/kWh"
+
+    logger.info(
+        "Mode : %s", "total, tout l'historique à chaque passage (full_export)" if opts.full_export
+        else f"incrémental, relecture depuis le dernier jour envoyé moins {opts.margin_days} jours "
+             "(premier passage complet tant qu'aucun jour n'est mémorisé)",
+    )
+    logger.info("Données : %s", enabled_list(opts))
+    logger.info("Intervalle : %s minutes, fuseau %s, lots de %s points",
+                opts.interval_minutes, opts.timezone or "UTC", opts.batch_size)
+    prices = (opts.consumption_price_base, opts.consumption_price_hc, opts.consumption_price_hp, opts.production_price)
+    logger.info("Prix : %s ; heures creuses : %s",
+                "ceux de l'offre choisie dans MyElectricalData" if all(v is None for v in prices)
+                else "base {}, HC {}, HP {}, production {}".format(*(price(v) for v in prices)),
+                opts.offpeak_hours or "celles du contrat du PDL")
 
 
 def run(opts: Options) -> None:
@@ -203,45 +267,70 @@ def run(opts: Options) -> None:
         host=host, port=opts.postgres_port, dbname="myelectricaldata_client", user="grafana_ro",
         password=opts.postgres_password,
     )
-    logger.info(
-        "Mode : %s", "export total à chaque passage" if opts.full_export
-        else f"incrémental (depuis le dernier jour envoyé, moins {opts.margin_days} jours)",
-    )
+    log_options(opts)
     logger.info("Source : %s (API %s, PostgreSQL %s:%s)", host, api_url, host, opts.postgres_port)
     logger.info(
         "Destination : %s://%s:%s, org %s, bucket %s",
         opts.influxdb_scheme, opts.influxdb_hostname, opts.influxdb_port, opts.influxdb_org, opts.influxdb_bucket,
     )
 
+    number = 0
     while not stop_event.is_set():
+        number += 1
+        started = time.monotonic()
+        logger.info("----- Export n°%s : début -----", number)
         influx = InfluxDB(
             opts.influxdb_scheme, opts.influxdb_hostname, opts.influxdb_port, opts.influxdb_org,
             opts.influxdb_bucket, opts.influxdb_token, opts.influxdb_verify_ssl, opts.batch_size,
         )
         try:
             with Source(api_url, dsn) as source:
-                results = export_once(opts, source, influx)
-            logger.info("Export terminé : %s", results)
+                r = export_once(opts, source, influx)
+            errors = len(r["errors"])
+            logger.log(
+                logging.WARNING if errors else logging.INFO,
+                "----- Export n°%s terminé en %s s : %s measurements, %s points lus, %s déjà dans InfluxDB, "
+                "%s envoyés, %s -----",
+                number, round(time.monotonic() - started), r["measurements"], r["read"], r["existing"], r["sent"],
+                f"{errors} erreur(s)" if errors else "aucune erreur",
+            )
         except Exception as e:  # noqa: BLE001
-            logger.error("Export impossible : %s", e)
+            logger.error("----- Export n°%s impossible : %s -----", number, e)
         finally:
             influx.close()
-        logger.info("Prochain export dans %s minutes", opts.interval_minutes)
+        if stop_event.is_set():
+            break
+        next_run = datetime.now() + timedelta(minutes=opts.interval_minutes)
+        logger.info("Prochain export à %s (dans %s minutes)", next_run.strftime("%H:%M"), opts.interval_minutes)
         stop_event.wait(opts.interval_minutes * 60)
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     logging.getLogger("httpx").setLevel(logging.WARNING)
+
+    def on_signal(signum: int, _frame: Any) -> None:
+        logger.info("Arrêt demandé (%s)", signal.Signals(signum).name)
+        stop_event.set()
+
     for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: stop_event.set())
+        signal.signal(sig, on_signal)
+    logger.info("===== export2influxdb %s : démarrage =====", VERSION)
+    code = 0
     try:
         opts = load_options()
         ZoneInfo(opts.timezone or "UTC")
     except Exception as e:  # noqa: BLE001
         logger.error("Configuration invalide : %s", e)
-        sys.exit(1)
-    run(opts)
+        code = 1
+    else:
+        try:
+            run(opts)
+        except Exception as e:  # noqa: BLE001
+            logger.error("%s", e)
+            code = 1
+    logger.info("===== export2influxdb %s : arrêté =====", VERSION)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

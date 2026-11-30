@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -16,6 +17,16 @@ logger = logging.getLogger(__name__)
 # première attente 5 s (retry_interval), doublée à chaque fois (exponential_base 2), plafonnée à 125 s.
 RETRY_DELAYS = (5, 10, 20, 40, 80, 0)
 MIN_BATCH_SIZE = 50
+
+
+@dataclass
+class SyncResult:
+    """Bilan d'un measurement : points lus, gardés (dans la rétention), déjà dans InfluxDB, envoyés"""
+
+    read: int = 0
+    kept: int = 0
+    existing: int | None = None
+    sent: int = 0
 
 
 class InfluxDB:
@@ -140,20 +151,22 @@ class InfluxDB:
                 total += int(cells[index])
         return total
 
-    def sync(self, measurement: str, pdl: str, points: list[Point], check_count: bool = True) -> int:
-        """Envoie les points si InfluxDB n'a pas déjà le même nombre de points (v1) ; rend le nombre envoyé"""
+    def sync_stats(self, measurement: str, pdl: str, points: list[Point], check_count: bool = True) -> SyncResult:
+        """Envoie les points si InfluxDB n'a pas déjà le même nombre de points (v1)"""
+        result = SyncResult(read=len(points))
         points = [(ts, line) for ts, line in points if self.within_retention(ts)]
+        result.kept = len(points)
         if not points:
-            logger.info("%s %s : aucune donnée", pdl, measurement)
-            return 0
+            return result
         if check_count:
             start = min(ts for ts, _ in points)
             stop = max(ts for ts, _ in points) + timedelta(seconds=1)
-            existing = self.count(measurement, pdl, start, stop)
-            if existing == len(points):
-                logger.info("%s %s : données synchronisées (%s valeurs)", pdl, measurement, existing)
-                return 0
-            logger.info("%s %s : cache %s / InfluxDB %s", pdl, measurement, len(points), existing)
-        sent = self.write([line for _, line in points])
-        logger.info("%s %s : %s points envoyés", pdl, measurement, sent)
-        return sent
+            result.existing = self.count(measurement, pdl, start, stop)
+            if result.existing == len(points):
+                return result
+        result.sent = self.write([line for _, line in points])
+        return result
+
+    def sync(self, measurement: str, pdl: str, points: list[Point], check_count: bool = True) -> int:
+        """Comme sync_stats ; rend le nombre de points envoyés"""
+        return self.sync_stats(measurement, pdl, points, check_count).sent
