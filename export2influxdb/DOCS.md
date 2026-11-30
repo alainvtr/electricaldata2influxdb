@@ -57,7 +57,9 @@ usage_points:
 ```
 
 Au début de chaque export, le journal affiche pour chaque PDL les prix et les heures creuses utilisés, et leur source.
-Après une modification, passez `full_export` à `true` le temps d'un export pour réécrire l'historique.
+Après une modification, videz le bucket (ou supprimez les measurements concernés), puis passez `full_export` à
+`true` le temps d'un export. Sinon l'historique ne change pas : comme en v1, un measurement qui a déjà le bon nombre
+de points n'est pas réécrit, et un point dont le tag `measure_type` change s'ajoute à l'ancien au lieu de le remplacer.
 
 ## Données envoyées
 
