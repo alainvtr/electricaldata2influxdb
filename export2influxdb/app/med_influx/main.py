@@ -114,6 +114,16 @@ def export_once(opts: Options, source: Source, influx: InfluxDB) -> dict[str, An
         logger.warning("Aucun point de livraison trouvé dans l'add-on MyElectricalData")
     tempo = source.tempo_days() if opts.export_tempo else []
     ecowatt = source.ecowatt() if opts.export_ecowatt else []
+    for label, enabled, rows in (("Tempo", opts.export_tempo, tempo), ("EcoWatt", opts.export_ecowatt, ecowatt)):
+        if not enabled:
+            logger.info("%s : désactivé dans les options", label)
+        elif not rows:
+            logger.warning("%s : aucune donnée dans MyElectricalData, rien à envoyer", label)
+        else:
+            logger.info("%s : %s jours dans MyElectricalData", label, len(rows))
+    for label, enabled in (("Production", opts.export_production), ("Consommation", opts.export_consumption)):
+        if not enabled:
+            logger.info("%s : désactivée dans les options", label)
 
     def sync(key: str, measurement: str, pdl: str, build, check_count: bool = True) -> None:
         """Un measurement : une erreur n'empêche pas d'envoyer les suivants"""

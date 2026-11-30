@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- Le journal indique si Tempo, EcoWatt, la consommation ou la production sont désactivés, ou si
+  MyElectricalData n'a aucune donnée Tempo / EcoWatt.
+
 ## 0.1.2
 
 - Écritures alignées sur le mode « batching » de l'export InfluxDB de la v1 : lots de 1000 points,
