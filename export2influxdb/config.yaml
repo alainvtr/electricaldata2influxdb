@@ -1,5 +1,5 @@
 name: "export2influxdb"
-version: "0.2.2"
+version: "0.2.3"
 slug: "export2influxdb"
 description: "Envoie les données de l'add-on MyElectricalData new dans InfluxDB v2, au format de MyElectricalData v1"
 url: "https://github.com/alainvtr/export2influxdb"
@@ -34,6 +34,7 @@ options:
   full_export: false
   margin_days: 3
   usage_points: []
+  start_date: ""
 schema:
   influxdb_scheme: list(http|https)
   influxdb_hostname: str
@@ -61,6 +62,7 @@ schema:
   batch_size: int(50,10000)
   full_export: bool
   margin_days: int(0,60)
+  start_date: match(^(\d{4}-\d{2}-\d{2})?$)?
   usage_points:
     - usage_point_id: str
       consumption_price_base: float(0,)?

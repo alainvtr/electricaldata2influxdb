@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -56,6 +56,7 @@ class Options:
     full_export: bool
     margin_days: int
     usage_points: list[dict[str, Any]]
+    start_date: str
 
 
 DEFAULTS: dict[str, Any] = {
@@ -81,6 +82,7 @@ DEFAULTS: dict[str, Any] = {
     "full_export": False,
     "margin_days": 3,
     "usage_points": [],
+    "start_date": "",
 }
 
 
@@ -91,7 +93,18 @@ def load_options(path: str = OPTIONS_PATH) -> Options:
                if not raw.get(k)]
     if missing:
         raise ValueError(f"Options obligatoires manquantes : {', '.join(missing)}")
-    return Options(**{k: raw.get(k) for k in Options.__dataclass_fields__})
+    opts = Options(**{k: raw.get(k) for k in Options.__dataclass_fields__})
+    first_day(opts)  # date invalide : erreur de configuration dès le démarrage
+    return opts
+
+
+def first_day(opts: Options) -> date | None:
+    """Option start_date : rien n'est lu, compté ni écrit avant ce jour (historique v1 laissé intact)"""
+    value = (opts.start_date or "").strip()
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError as e:
+        raise ValueError(f"start_date invalide ({value!r}) : format attendu AAAA-MM-JJ") from e
 
 
 def pdl_options(opts: Options, pdl: str) -> dict[str, Any]:
@@ -155,14 +168,24 @@ def describe_offpeak(offpeak: Offpeak) -> str:
 def since_day(opts: Options, state: State, pdl: str, measurement: str):
     """Premier jour à relire : None (tout l'historique) en export total ou sans mémoire, sinon le dernier
     jour envoyé moins margin_days (Enedis livre parfois des jours en retard ou corrigés)"""
-    if opts.full_export:
-        return None
-    last = state.last_day(pdl, measurement)
-    return last - timedelta(days=opts.margin_days) if last else None
+    start = first_day(opts)
+    last = None if opts.full_export else state.last_day(pdl, measurement)
+    since = last - timedelta(days=opts.margin_days) if last else None
+    if start and (since is None or since < start):
+        return start
+    return since
 
 
 def describe_mode(opts: Options, state: State, pdl: str, measurement: str) -> str:
     """Mode de lecture d'un measurement, pour le journal"""
+    mode = _describe_mode(opts, state, pdl, measurement)
+    start = first_day(opts)
+    if start and since_day(opts, state, pdl, measurement) == start:
+        mode += f", limité au {start.isoformat()} et après (start_date)"
+    return mode
+
+
+def _describe_mode(opts: Options, state: State, pdl: str, measurement: str) -> str:
     if opts.full_export:
         return "total (option full_export)"
     last = state.last_day(pdl, measurement)
@@ -215,7 +238,12 @@ def export_once(opts: Options, source: Source, influx: InfluxDB, state: State | 
     def sync(measurement: str, pdl: str, build) -> None:
         """Tempo, EcoWatt : réécrits à chaque passage ; une erreur n'empêche pas d'envoyer les suivants"""
         try:
-            record(pdl, measurement, influx.sync_stats(measurement, pdl, build(), check_count=False), False)
+            start = first_day(opts)
+            points = build()
+            if start:
+                limit = pts.localize(datetime.combine(start, datetime.min.time()), tz)
+                points = [(ts, line) for ts, line in points if ts >= limit]
+            record(pdl, measurement, influx.sync_stats(measurement, pdl, points, check_count=False), False)
         except Exception as e:  # noqa: BLE001
             logger.error("%s %s : export échoué : %s", pdl, measurement, e)
             results["errors"].append(f"{pdl} {measurement}: {e}")
@@ -295,6 +323,8 @@ def log_options(opts: Options) -> None:
         else f"incrémental, relecture depuis le dernier jour envoyé moins {opts.margin_days} jours "
              "(premier passage complet tant qu'aucun jour n'est mémorisé)",
     )
+    if first_day(opts):
+        logger.info("Période : à partir du %s (start_date), rien n'est lu ni écrit avant", first_day(opts).isoformat())
     logger.info("Données : %s", enabled_list(opts))
     logger.info("Intervalle : %s minutes, fuseau %s, lots de %s points",
                 opts.interval_minutes, opts.timezone or "UTC", opts.batch_size)

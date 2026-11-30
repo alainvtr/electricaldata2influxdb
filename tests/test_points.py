@@ -303,3 +303,14 @@ def test_usage_point_settings_reproduce_v1_config(tmp_path) -> None:
             row(saturday, 1000, "12:00"), row(sunday, 1000, "01:00")]
     lines = [line for _, line in pts.detail_points(PDL, "consumption", rows, prices, ranges, ZoneInfo("UTC"))]
     assert [("measure_type=HC" in line) for line in lines] == [True, False, True, True, False]
+
+
+def test_start_date_leaves_older_history_untouched(tmp_path) -> None:
+    opts = make_opts(tmp_path, start_date="2026-11-10", full_export=True)
+    state = State(str(tmp_path / "state.json"))
+    assert since_day(opts, state, PDL, "consumption") == date(2026, 11, 10)
+    state.set_last_day(PDL, "consumption", date(2026, 11, 28))
+    opts.full_export = False
+    assert since_day(opts, state, PDL, "consumption") == date(2026, 11, 25)
+    with pytest.raises(ValueError):
+        make_opts(tmp_path, start_date="10/11/2026")

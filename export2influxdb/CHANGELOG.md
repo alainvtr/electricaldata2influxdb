@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+
+- Nouvelle option `start_date` (« Exporter à partir du ») : rien n'est lu, compté ni écrit avant ce jour.
+  Les données déjà écrites par la v1 avant cette date (par exemple les heures creuses d'un ancien
+  contrat HP/HC, que MyElectricalData v2 ne conserve pas) restent intactes.
+
 ## 0.2.2
 
 - Nouvelle option `usage_points` : prix et heures creuses par PDL, et heures creuses jour par jour
