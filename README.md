@@ -72,6 +72,7 @@ python3 tools/compare_buckets.py \
 ```
 
 Options utiles : `--measurements` (défaut `consumption,consumption_detail`), `--pdl`, `--ignore-fields price`,
+`--ignore-tags measure_type` (pour ne comparer que les valeurs quand les heures creuses diffèrent de la v1),
 `--tolerance`, `--limit`. Code de sortie 0 si tout est identique.
 
 ## Tests

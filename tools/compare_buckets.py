@@ -149,7 +149,8 @@ def same_value(a: str, b: str, tolerance: float) -> bool:
 
 
 def compare(
-    measurement: str, ref: dict, other: dict, tolerance: float, ignore_fields: set[str]
+    measurement: str, ref: dict, other: dict, tolerance: float, ignore_fields: set[str],
+    ignore_tags: frozenset[str] = frozenset(),
 ) -> Report:
     """Chaque point de ref doit exister dans other, avec les mêmes tags et champs"""
     report = Report()
@@ -160,7 +161,7 @@ def compare(
             report.missing.append((measurement, *key))
             continue
         diffs = []
-        for name in sorted(set(point.tags) | set(target.tags)):
+        for name in sorted((set(point.tags) | set(target.tags)) - ignore_tags):
             if point.tags.get(name) != target.tags.get(name):
                 diffs.append(f"tag {name}: {point.tags.get(name)} != {target.tags.get(name)}")
         for name in sorted((set(point.fields) | set(target.fields)) - ignore_fields):
@@ -212,6 +213,8 @@ def main() -> int:
     parser.add_argument("--pdl", default="", help="limiter à ces PDL (séparés par des virgules)")
     parser.add_argument("--tolerance", type=float, default=1e-9, help="écart toléré sur les nombres (défaut 1e-9)")
     parser.add_argument("--ignore-fields", default="", help="champs à ne pas comparer, ex. price")
+    parser.add_argument("--ignore-tags", default="",
+                        help="tags à ne pas comparer, ex. measure_type (les doublons restent signalés)")
     parser.add_argument("--limit", type=int, default=50, help="lignes affichées par catégorie (défaut 50)")
     parser.add_argument("--csv", default="", help="écrire aussi tous les écarts dans ce fichier CSV")
     args = parser.parse_args()
@@ -225,12 +228,15 @@ def main() -> int:
     measurements = [m.strip() for m in args.measurements.split(",") if m.strip()]
     pdls = [p.strip() for p in args.pdl.split(",") if p.strip()]
     ignore = {f.strip() for f in args.ignore_fields.split(",") if f.strip()}
+    ignore_tags = frozenset(t.strip() for t in args.ignore_tags.split(",") if t.strip())
 
     print(f"Période : {to_rfc3339(args.start)} -> {to_rfc3339(args.stop)} (fin exclue)")
     print(f"PROD : {prod.url} org {prod.org} bucket {prod.bucket}")
     print(f"TEST : {test.url} org {test.org} bucket {test.bucket}")
     if ignore:
         print(f"Champs ignorés : {', '.join(sorted(ignore))}")
+    if ignore_tags:
+        print(f"Tags ignorés : {', '.join(sorted(ignore_tags))}")
 
     pass1, pass2, csv_rows, duplicates = [], [], [], []
     try:
@@ -239,8 +245,8 @@ def main() -> int:
             test_points, test_dups = load(test, measurement, args.start, args.stop, pdls)
             duplicates += [("PROD", *d) for d in prod_dups] + [("TEST", *d) for d in test_dups]
             print(f"{measurement} : {len(prod_points)} points en PROD, {len(test_points)} en TEST")
-            r1 = compare(measurement, prod_points, test_points, args.tolerance, ignore)
-            r2 = compare(measurement, test_points, prod_points, args.tolerance, ignore)
+            r1 = compare(measurement, prod_points, test_points, args.tolerance, ignore, ignore_tags)
+            r2 = compare(measurement, test_points, prod_points, args.tolerance, ignore, ignore_tags)
             pass1.append(r1)
             pass2.append(r2)
             csv_rows += [("PROD->TEST", "absent en TEST", *m, "") for m in r1.missing]
