@@ -215,7 +215,7 @@ def make_opts(tmp_path, **overrides):
     path = tmp_path / "options.json"
     path.write_text(json.dumps({
         "influxdb_hostname": "influxdb", "influxdb_org": "o", "influxdb_bucket": "b", "influxdb_token": "t",
-        "postgres_password": "p", "export_tempo": False, "export_ecowatt": False, "export_production": False,
+        "postgres_password": "p", "start_date": "", "export_tempo": False, "export_ecowatt": False, "export_production": False,
         **overrides,
     }))
     return load_options(str(path))
@@ -314,3 +314,11 @@ def test_start_date_leaves_older_history_untouched(tmp_path) -> None:
     assert since_day(opts, state, PDL, "consumption") == date(2026, 11, 25)
     with pytest.raises(ValueError):
         make_opts(tmp_path, start_date="10/11/2026")
+
+
+def test_start_date_defaults_to_end_of_v1_export(tmp_path) -> None:
+    path = tmp_path / "defaults.json"
+    path.write_text(json.dumps({"influxdb_hostname": "h", "influxdb_org": "o", "influxdb_bucket": "b",
+                                "influxdb_token": "t", "postgres_password": "p"}))
+    opts = load_options(str(path))
+    assert since_day(opts, State(str(tmp_path / "state.json")), PDL, "consumption") == date(2026, 11, 26)

@@ -67,4 +67,4 @@ configuration:
     description: "Pour reproduire la v1 : une entrée par PDL avec usage_point_id, ses prix (consumption_price_base, consumption_price_hc, consumption_price_hp, production_price) et ses heures creuses par jour, offpeak_hours_0 (lundi) à offpeak_hours_6 (dimanche), ex. 22H00-6H00;12H00-14H00. Ces valeurs priment sur les autres options"
   start_date:
     name: Exporter à partir du
-    description: "Date AAAA-MM-JJ. Rien n'est lu, compté ni écrit avant ce jour : les données déjà présentes dans InfluxDB (écrites par la v1) restent telles quelles. Vide : tout l'historique"
+    description: "Date AAAA-MM-JJ. Rien n'est lu, compté ni écrit avant ce jour : les données déjà présentes dans InfluxDB (écrites par la v1) restent telles quelles. 2026-11-26 par défaut, jour où l'export de la v1 s'est arrêté. Vide : tout l'historique"

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+
+- `start_date` vaut par défaut `2026-11-26`, jour où l'export de la v1 s'est arrêté : l'add-on prend la suite
+  de la v1 sans réécrire son historique. Vider l'option pour exporter tout l'historique.
+
 ## 0.2.3
 
 - Nouvelle option `start_date` (« Exporter à partir du ») : rien n'est lu, compté ni écrit avant ce jour.

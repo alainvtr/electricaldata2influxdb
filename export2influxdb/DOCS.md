@@ -31,7 +31,7 @@ Il ne modifie pas l'add-on MyElectricalData : il lit sa base PostgreSQL en lectu
 | `offpeak_hours` | Vide : heures creuses du contrat. Sinon, forçage, ex. `22H00-6H00` |
 | `full_export` | `false` (défaut) : l'add-on mémorise le dernier jour envoyé et ne relit ensuite que depuis ce jour, moins `margin_days`. `true` : tout l'historique est relu à chaque passage. Le premier passage est toujours complet |
 | `margin_days` | Jours relus avant le dernier jour envoyé, pour rattraper les données Enedis en retard (3 par défaut) |
-| `start_date` | Vide : tout l'historique. Sinon `AAAA-MM-JJ` : rien n'est lu, compté ni écrit avant ce jour (voir ci-dessous) |
+| `start_date` | `2026-11-26` (défaut) : jour où l'export de la v1 s'est arrêté ; rien n'est lu, compté ni écrit avant ce jour (voir ci-dessous). Vide : tout l'historique |
 | `usage_points` | Réglages par PDL, repris de la configuration v1 (voir ci-dessous). Ils priment sur les options précédentes |
 | `batch_size` | Points par requête d'écriture (1000, comme le mode « batching » de la v1). En cas d'échec, 5 nouvelles tentatives (5 s à 80 s), puis le lot est coupé en deux |
 
@@ -68,9 +68,9 @@ MyElectricalData v2 ne garde ni l'historique des contrats ni le HC/HP de chaque 
 ne reprend que les valeurs. L'add-on applique donc les heures creuses actuelles à tout l'historique. Si vous avez
 changé d'option tarifaire (par exemple de HP/HC à Base), les anciennes années perdraient leurs HC.
 
-Pour reprendre un bucket déjà rempli par la v1, renseignez `start_date` avec la date du changement, ou celle de la
-bascule vers l'add-on. Avant ce jour, l'add-on ne lit, ne compte et n'écrit rien : les points de la v1 restent tels
-quels, sans doublon HC/HP.
+Par défaut, `start_date` vaut `2026-11-26`, le jour où l'export de la v1 s'est arrêté (dernier point à 01h00) :
+l'add-on prend la suite de la v1 sans toucher à ce qu'elle a écrit. Si votre v1 s'est arrêtée plus tôt, mettez la date
+de son dernier point. Pour un bucket vide, ou pour réécrire tout l'historique, videz l'option.
 
 ## Données envoyées
 

@@ -82,7 +82,7 @@ DEFAULTS: dict[str, Any] = {
     "full_export": False,
     "margin_days": 3,
     "usage_points": [],
-    "start_date": "",
+    "start_date": "2026-11-26",
 }
 
 
