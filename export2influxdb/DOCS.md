@@ -58,7 +58,9 @@ usage_points:
 ```
 
 Au début de chaque export, le journal affiche pour chaque PDL les prix et les heures creuses utilisés, et leur source.
-Après une modification, videz le bucket (ou supprimez les measurements concernés), puis passez `full_export` à
+Ces réglages s'appliquent aux données écrites à partir de `start_date`. Ne videz pas le bucket issu de la v1 pour
+les appliquer à l'historique : la v1 y a déjà écrit les bonnes valeurs. Sur un bucket de test seulement, pour
+réécrire l'historique, videz le bucket (ou supprimez les measurements concernés), puis passez `full_export` à
 `true` le temps d'un export. Sinon l'historique ne change pas : comme en v1, un measurement qui a déjà le bon nombre
 de points n'est pas réécrit, et un point dont le tag `measure_type` change s'ajoute à l'ancien au lieu de le remplacer.
 
@@ -70,7 +72,8 @@ changé d'option tarifaire (par exemple de HP/HC à Base), les anciennes années
 
 Par défaut, `start_date` vaut `2026-11-26`, le jour où l'export de la v1 s'est arrêté (dernier point à 01h00) :
 l'add-on prend la suite de la v1 sans toucher à ce qu'elle a écrit. Si votre v1 s'est arrêtée plus tôt, mettez la date
-de son dernier point. Pour un bucket vide, ou pour réécrire tout l'historique, videz l'option.
+de son dernier point. Videz l'option seulement si vous n'avez jamais utilisé l'export InfluxDB de la v1 (bucket vide), ou dans les cas
+rares où un bucket doit être reconstruit (voir la section « Comparer deux buckets » du README).
 
 ## Données envoyées
 

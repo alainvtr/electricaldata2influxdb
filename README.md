@@ -57,7 +57,19 @@ Mêmes calculs qu'en v1 (`src/models/export_influxdb.py`) :
 - **Contrôle de synchronisation** : la v1 comptait les points sans filtrer par PDL ; ici le comptage est fait par PDL.
 - **Tempo et EcoWatt** sont réécrits à chaque export (peu de points), comme en v1.
 
-## Vérifier avant de passer en production
+## Comparer deux buckets (rarement utile)
+
+En usage normal, ce script n'a pas lieu d'être utilisé. L'add-on prend la suite de la v1 dans le bucket existant à
+partir de `start_date`, sans toucher à l'historique écrit par la v1, et il ne faut pas vider ce bucket. Comparé à un
+bucket reconstruit, cet historique différerait d'ailleurs forcément sur le tag `measure_type` et le champ `price` :
+MyElectricalData v2 ne conserve pas les heures creuses ni les prix de la v1.
+
+Il ne sert que dans des cas rares :
+
+- vous tenez à reconstruire un bucket de zéro, parce que celui de la v1 est perdu ou abîmé, ou pour passer
+  `timezone` à `Europe/Paris`, ce qui décale tous les points : vérifiez alors les valeurs avec
+  `--ignore-tags measure_type --ignore-fields price` ;
+- vous voulez vérifier, après la bascule, qu'il n'y a pas de doublons autour de `start_date`.
 
 `tools/compare_buckets.py` compare deux buckets InfluxDB v2, par exemple PROD (export v1) et TEST (add-on), en deux
 passes : chaque point de PROD doit exister à l'identique en TEST, puis chaque point de TEST doit exister à l'identique en
