@@ -4,12 +4,7 @@ Envoie les données de **MyElectricalData v2** dans **InfluxDB v2**, au format d
 MyElectricalData v1 ([myelectricaldata_import](https://github.com/MyElectricalData/myelectricaldata_import)) :
 mêmes measurements, tags et champs, pour que les tableaux de bord Grafana de la v1 continuent de fonctionner.
 
-Deux façons de l'utiliser :
-
-| Vous utilisez… | Utilisez |
-|----------------|----------|
-| l'add-on Home Assistant **MyElectricalData new** | l'**add-on Home Assistant export2influxdb** de ce dépôt (recommandé, rien à compiler) |
-| le client v2 en Docker, construit vous-même | le **patch du client** (`patches/`), qui ajoute une page InfluxDB v2 dans l'interface |
+Il s'utilise sous forme d'add-on Home Assistant, à côté de l'add-on **MyElectricalData new**.
 
 ## Add-on Home Assistant
 
@@ -27,22 +22,6 @@ InfluxDB v2 à intervalle régulier. Il ne modifie pas l'add-on MyElectricalData
 
 Le détail des options est dans [export2influxdb/DOCS.md](export2influxdb/DOCS.md).
 
-## Patch du client (installation Docker)
-
-Pour ceux qui construisent leur propre image du client v2 : `patches/0001-export-influxdb-v2.patch` ajoute
-l'exportateur dans le client lui-même (page **Exporter > InfluxDB v2**), sur le modèle des
-[intégrations personnalisées](https://myelectricaldata.github.io/myelectricaldata_new/local-client/integrations/autres/).
-
-```bash
-BUILD_IMAGE=1 ./install.sh            # clone myelectricaldata_new, applique le patch, construit l'image
-cp .env.example .env
-docker compose -f docker-compose.example.yml up -d
-```
-
-Le patch a été écrit et testé sur `myelectricaldata_new` 2.15.7 (commit `679e56f`).
-
-![Page InfluxDB v2 du client patché](docs/capture-page.png)
-
 ## Données envoyées (identiques à la v1)
 
 | Measurement | Tags | Champs |
@@ -59,7 +38,7 @@ Mêmes calculs qu'en v1 (`src/models/export_influxdb.py`) :
 - détaillé : `W` = puissance moyenne du relevé, `Wh` = W / (60 / pas), `price` = kWh × prix HC ou HP selon `measure_type` ;
 - `kWh`, `kW` et `price` tronqués à 5 décimales (`forceRound`), tous les champs numériques en float ;
 - le tag `internal` (pas du relevé en minutes) garde le nom, mal orthographié, de la v1 ;
-- un measurement n'est réécrit que si InfluxDB n'a pas le même nombre de points que le cache local ;
+- un measurement n'est réécrit que si InfluxDB n'a pas le même nombre de points que MyElectricalData ;
 - les points plus anciens que la rétention du bucket ne sont pas envoyés.
 
 ## Choix et écarts à valider
@@ -97,22 +76,11 @@ Options utiles : `--measurements` (défaut `consumption,consumption_detail`), `-
 
 ## Tests
 
-Add-on :
-
 ```bash
 pip install -r export2influxdb/app/requirements.txt pytest
 pytest
 ```
 
-Patch du client, dans `myelectricaldata_new/apps/api` après application :
-
-```bash
-uv sync --extra dev
-uv run pytest tests/unit/test_exporter_influxdb.py
-```
-
-Les deux ont été vérifiés contre un vrai InfluxDB 2.7 et produisent des données identiques sur le même jeu de test.
-
 ## Licence
 
-MIT, voir [LICENSE](LICENSE). Le patch s'applique sur MyElectricalData, distribué sous licence Apache-2.0.
+MIT, voir [LICENSE](LICENSE). Les fonctions de lecture des heures creuses (`tariff.py`) sont reprises de MyElectricalData, distribué sous licence Apache-2.0.
