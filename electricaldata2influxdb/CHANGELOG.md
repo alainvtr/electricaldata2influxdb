@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- L'add-on et le dépôt s'appellent désormais electricaldata2influxdb (anciennement export2influxdb).
+  Nouvelle URL du dépôt : https://github.com/alainvtr/electricaldata2influxdb. Un add-on installé sous
+  l'ancien nom doit être désinstallé puis réinstallé depuis ce dépôt.
+
 ## 0.2.4
 
 - `start_date` vaut par défaut `2026-11-26`, jour où l'export de la v1 s'est arrêté : l'add-on prend la suite

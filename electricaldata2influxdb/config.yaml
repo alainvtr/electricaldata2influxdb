@@ -1,8 +1,8 @@
-name: "export2influxdb"
-version: "0.2.4"
-slug: "export2influxdb"
+name: "electricaldata2influxdb"
+version: "0.3.0"
+slug: "electricaldata2influxdb"
 description: "Envoie les données de l'add-on MyElectricalData new dans InfluxDB v2, au format de MyElectricalData v1"
-url: "https://github.com/alainvtr/export2influxdb"
+url: "https://github.com/alainvtr/electricaldata2influxdb"
 arch:
   - aarch64
   - amd64

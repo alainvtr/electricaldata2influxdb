@@ -1,4 +1,4 @@
-# export2influxdb
+# electricaldata2influxdb
 
 Envoie les données de **MyElectricalData v2** dans **InfluxDB v2**, au format de l'export InfluxDB natif de
 MyElectricalData v1 ([myelectricaldata_import](https://github.com/MyElectricalData/myelectricaldata_import)) :
@@ -15,12 +15,12 @@ InfluxDB v2 à intervalle régulier. Il ne modifie pas l'add-on MyElectricalData
 
 1. Dans l'add-on **MyElectricalData new**, onglet Configuration : renseignez `grafana_password`, puis redémarrez-le.
 2. **Paramètres > Modules complémentaires > Boutique** > menu ⋮ > **Dépôts** : ajoutez
-   `https://github.com/alainvtr/export2influxdb`.
-3. Installez **export2influxdb**. Home Assistant construit l'image lui-même.
+   `https://github.com/alainvtr/electricaldata2influxdb`.
+3. Installez **electricaldata2influxdb**. Home Assistant construit l'image lui-même.
 4. Onglet Configuration : InfluxDB (hostname, port, org, bucket, token) et `postgres_password` (= `grafana_password`).
 5. Démarrez l'add-on et suivez l'onglet Journal.
 
-Le détail des options est dans [export2influxdb/DOCS.md](export2influxdb/DOCS.md).
+Le détail des options est dans [electricaldata2influxdb/DOCS.md](electricaldata2influxdb/DOCS.md).
 
 ## Données envoyées (identiques à la v1)
 
@@ -51,7 +51,7 @@ Mêmes calculs qu'en v1 (`src/models/export_influxdb.py`) :
 - **Heures creuses** : prises dans le PDL de MyElectricalData (contrat Enedis), forçables par l'option `offpeak_hours`
   de l'add-on, ou jour par jour et PDL par PDL comme en v1 avec l'option `usage_points`.
 - **Prix et heures creuses identiques à la v1** : recopier la section de chaque PDL du `config.yaml` v1 dans
-  `usage_points` (voir [DOCS.md](export2influxdb/DOCS.md)).
+  `usage_points` (voir [DOCS.md](electricaldata2influxdb/DOCS.md)).
 - **`production_detail`** : en v1 ce measurement plantait (variable `measure_type` non définie) et interrompait la suite de
   l'export. Ici il est envoyé, avec `measure_type` calculé comme pour la consommation.
 - **Contrôle de synchronisation** : la v1 comptait les points sans filtrer par PDL ; ici le comptage est fait par PDL.
@@ -90,7 +90,7 @@ Options utiles : `--measurements` (défaut `consumption,consumption_detail`), `-
 ## Tests
 
 ```bash
-pip install -r export2influxdb/app/requirements.txt pytest
+pip install -r electricaldata2influxdb/app/requirements.txt pytest
 pytest
 ```
 

@@ -1,4 +1,4 @@
-# export2influxdb
+# electricaldata2influxdb
 
 Cet add-on lit les données de l'add-on **MyElectricalData new** (client MyElectricalData v2) et les envoie dans
 **InfluxDB v2** dans le même format que l'export InfluxDB de MyElectricalData v1. Les tableaux de bord Grafana de la v1

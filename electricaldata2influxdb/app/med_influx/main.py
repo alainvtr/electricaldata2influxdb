@@ -22,7 +22,7 @@ from .source import Source, UsagePoint, discover_med_hostname
 from .state import State
 from .tariff import WEEKEND_OFFPEAK_OPTIONS, Offpeak, format_ranges, parse_offpeak_ranges
 
-logger = logging.getLogger("export2influxdb")
+logger = logging.getLogger("electricaldata2influxdb")
 OPTIONS_PATH = os.environ.get("OPTIONS_PATH", "/data/options.json")
 stop_event = threading.Event()
 
@@ -395,7 +395,7 @@ def main() -> None:
 
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, on_signal)
-    logger.info("===== export2influxdb %s : démarrage =====", VERSION)
+    logger.info("===== electricaldata2influxdb %s : démarrage =====", VERSION)
     code = 0
     try:
         opts = load_options()
@@ -409,7 +409,7 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             logger.error("%s", e)
             code = 1
-    logger.info("===== export2influxdb %s : arrêté =====", VERSION)
+    logger.info("===== electricaldata2influxdb %s : arrêté =====", VERSION)
     sys.exit(code)
 
 

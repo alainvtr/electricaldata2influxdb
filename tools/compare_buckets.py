@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Comparaison croisée de deux buckets InfluxDB v2 (PROD et TEST)
 
-Vérifie que les measurements écrits par l'add-on export2influxdb (TEST) sont identiques à ceux de
+Vérifie que les measurements écrits par l'add-on electricaldata2influxdb (TEST) sont identiques à ceux de
 l'export InfluxDB de MyElectricalData v1 (PROD), sur une période donnée :
 
 - passe 1, PROD -> TEST : chaque point de PROD doit exister en TEST avec les mêmes tags et champs ;
