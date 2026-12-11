@@ -298,6 +298,7 @@ def export_once(opts: Options, source: Source, influx: InfluxDB, state: State | 
 
 
 VERSION = os.environ.get("ADDON_VERSION") or "inconnue"
+INTERNAL_API_PORT = 8100
 
 
 def enabled_list(opts: Options) -> str:
@@ -329,16 +330,49 @@ def log_options(opts: Options) -> None:
                 opts.offpeak_hours or "celles du contrat du PDL")
 
 
+def api_urls(opts: Options) -> list[str]:
+    """Adresses de l'API à essayer, dans l'ordre : med_hostname si renseigné, puis l'add-on détecté sur le réseau
+    interne (port 8100 du conteneur, ouvert même si le port n'est pas publié sur l'hôte)"""
+    urls = []
+    if opts.med_hostname.strip():
+        urls.append(f"http://{opts.med_hostname.strip()}:{opts.med_api_port}/api")
+    discovered = discover_med_hostname()
+    if discovered:
+        url = f"http://{discovered}:{INTERNAL_API_PORT}/api"
+        if url not in urls:
+            urls.append(url)
+    return urls
+
+
+def open_source(urls: list[str]) -> Source:
+    """Première adresse de l'API qui répond"""
+    errors = []
+    for url in urls:
+        source = Source(url).__enter__()
+        try:
+            source.check()
+        except Exception as e:  # noqa: BLE001
+            source.__exit__()
+            errors.append(str(e))
+            continue
+        if url != urls[0]:
+            logger.warning("%s ; API trouvée sur le réseau interne : %s (videz med_hostname pour l'utiliser "
+                           "directement)", errors[0], url)
+        return source
+    raise RuntimeError(" ; ".join(errors) + (
+        ". Si med_hostname est l'adresse IP de Home Assistant, le port 8100 doit être publié dans l'onglet Réseau de "
+        "l'add-on MyElectricalData ; sinon videz med_hostname" if urls and len(urls) == 1 else ""))
+
+
 def run(opts: Options) -> None:
-    host = opts.med_hostname.strip() or discover_med_hostname()
-    if not host:
+    urls = api_urls(opts)
+    if not urls:
         raise RuntimeError(
             "Add-on MyElectricalData introuvable : renseignez l'option med_hostname "
-            "(nom d'hôte affiché sur la page de l'add-on, ou adresse IP de Home Assistant)"
+            "(nom d'hôte affiché sur la page de l'add-on, par exemple db21ed7f-enedisgateway2mqtt)"
         )
-    api_url = f"http://{host}:{opts.med_api_port}/api"
     log_options(opts)
-    logger.info("Source : API de MyElectricalData %s", api_url)
+    logger.info("Source : API de MyElectricalData %s", " puis ".join(urls))
     logger.info(
         "Destination : %s://%s:%s, org %s, bucket %s",
         opts.influxdb_scheme, opts.influxdb_hostname, opts.influxdb_port, opts.influxdb_org, opts.influxdb_bucket,
@@ -354,8 +388,7 @@ def run(opts: Options) -> None:
             opts.influxdb_bucket, opts.influxdb_token, opts.influxdb_verify_ssl, opts.batch_size,
         )
         try:
-            with Source(api_url) as source:
-                source.check()
+            with open_source(urls) as source:
                 r = export_once(opts, source, influx)
             errors = len(r["errors"])
             logger.log(

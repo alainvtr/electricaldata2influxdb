@@ -1,5 +1,5 @@
 name: "electricaldata2influxdb"
-version: "0.4.0"
+version: "0.4.1"
 slug: "electricaldata2influxdb"
 description: "Envoie les données de l'add-on MyElectricalData (v2) dans InfluxDB v2, au format de MyElectricalData v1"
 url: "https://github.com/alainvtr/electricaldata2influxdb"

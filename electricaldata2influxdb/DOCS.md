@@ -22,7 +22,7 @@ son dossier privé, que les autres add-ons ne peuvent pas lire.
 | `influxdb_scheme`, `influxdb_hostname`, `influxdb_port` | Adresse d'InfluxDB v2 |
 | `influxdb_org`, `influxdb_bucket` | Organisation et bucket |
 | `influxdb_token` | Token API (lecture et écriture sur le bucket) |
-| `med_hostname` | Vide : l'add-on MyElectricalData est trouvé automatiquement (slug `enedisgateway2mqtt` ou `myelectricaldata_new`, celui qui est démarré en priorité). Sinon, son nom d'hôte (affiché sur sa page d'information) ou l'adresse IP de Home Assistant |
+| `med_hostname` | Vide (recommandé) : l'add-on MyElectricalData est trouvé automatiquement sur le réseau interne (slug `enedisgateway2mqtt` ou `myelectricaldata_new`, celui qui est démarré en priorité). Sinon, son nom d'hôte (affiché sur sa page d'information, ex. `db21ed7f-enedisgateway2mqtt`). L'adresse IP de Home Assistant ne marche que si le port 8100 est publié dans l'onglet Réseau de l'add-on MyElectricalData |
 | `timezone` | `UTC` (défaut) : horodatages identiques à la v1. `Europe/Paris` : heures exactes |
 | `interval_minutes` | Intervalle entre deux exports (60 par défaut) |
 | `export_*` | Données à envoyer : consommation, production, courbe de charge, Tempo, EcoWatt |

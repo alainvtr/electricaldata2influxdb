@@ -112,12 +112,14 @@ class Source:
         self._sync_status: dict[str, dict[str, Any]] | None = None
 
     def __enter__(self) -> "Source":
-        self.client = httpx.Client(base_url=self.api_url, timeout=httpx.Timeout(180.0, connect=15.0))
+        if self.client is None:
+            self.client = httpx.Client(base_url=self.api_url, timeout=httpx.Timeout(180.0, connect=15.0))
         return self
 
     def __exit__(self, *exc: object) -> None:
         if self.client:
             self.client.close()
+            self.client = None
 
     def _get(self, path: str, **params: Any) -> Any:
         """GET sur l'API ; renvoie data d'une réponse {success, data}, ou le corps tel quel"""

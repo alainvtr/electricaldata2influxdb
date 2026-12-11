@@ -73,3 +73,21 @@ def test_daily_without_sync_status_and_offers():
     assert s.tempo_days()[0].color == "BLUE"
     eco = s.ecowatt()
     assert eco[0].periode == src.ECOWATT_FIRST_DAY and len(eco[0].values) == 24
+
+
+def test_open_source_falls_back_to_internal_host(monkeypatch):
+    from med_influx import main
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "11.0.0.1":
+            raise httpx.ConnectError("Connection refused")
+        return httpx.Response(200, json={"success": True, "data": []})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(src.httpx, "Client",
+                        lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw))
+    s = main.open_source(["http://11.0.0.1:8100/api", "http://abc-enedisgateway2mqtt:8100/api"])
+    with s as source:
+        assert source.api_url == "http://abc-enedisgateway2mqtt:8100/api"
+        assert source.client is not None
+    assert source.client is None

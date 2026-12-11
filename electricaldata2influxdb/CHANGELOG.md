@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Si `med_hostname` ne répond pas (par exemple l'adresse IP de Home Assistant alors que le port 8100 de
+  MyElectricalData n'est pas publié), l'add-on se rabat sur l'add-on MyElectricalData détecté sur le réseau interne.
+
 ## 0.4.0
 
 - Compatible avec l'add-on MyElectricalData v2 d'Alexbelgium (`enedisgateway2mqtt`), qui garde ses données dans une
