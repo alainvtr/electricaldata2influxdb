@@ -58,9 +58,9 @@ Mêmes calculs qu'en v1 (`src/models/export_influxdb.py`) :
 
 ## Script de validation avant mise en production
 
-Avant de brancher l'add-on sur le bucket de production (celui où la v1 écrivait), faites-le écrire dans un bucket de
-test, puis comparez ce bucket à celui de la v1 sur une période que les deux couvrent. Vous vérifiez ainsi que l'add-on
-écrit bien les mêmes points que la v1 avant de le mettre en production.
+Si vous souhaitez vérifier l'add-on avant de le brancher sur le bucket de production (celui où la v1 écrivait), vous
+pouvez lui faire écrire ses données dans un bucket de test, puis comparer ce bucket à celui de la v1 sur une période que
+les deux couvrent. Cela permet de contrôler qu'il écrit bien les mêmes points que la v1.
 
 Les valeurs (`Wh`, `kWh`, `W`, `kW`) doivent être identiques. Le tag `measure_type` et le champ `price` ne le sont que
 si `usage_points` reprend les prix et les heures creuses de la configuration v1 (voir DOCS.md) : sinon, comparez avec
