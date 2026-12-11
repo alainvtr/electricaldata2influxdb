@@ -14,8 +14,6 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from psycopg.conninfo import make_conninfo
-
 from . import points as pts
 from .influx import InfluxDB, SyncResult
 from .source import Source, UsagePoint, discover_med_hostname
@@ -38,8 +36,6 @@ class Options:
     influxdb_verify_ssl: bool
     med_hostname: str
     med_api_port: int
-    postgres_port: int
-    postgres_password: str
     timezone: str
     interval_minutes: int
     export_consumption: bool
@@ -65,7 +61,6 @@ DEFAULTS: dict[str, Any] = {
     "influxdb_verify_ssl": True,
     "med_hostname": "",
     "med_api_port": 8100,
-    "postgres_port": 5432,
     "timezone": "UTC",
     "interval_minutes": 60,
     "export_consumption": True,
@@ -89,8 +84,7 @@ DEFAULTS: dict[str, Any] = {
 def load_options(path: str = OPTIONS_PATH) -> Options:
     with open(path, encoding="utf-8") as f:
         raw = {**DEFAULTS, **{k: v for k, v in json.load(f).items() if v is not None}}
-    missing = [k for k in ("influxdb_hostname", "influxdb_org", "influxdb_bucket", "influxdb_token", "postgres_password")
-               if not raw.get(k)]
+    missing = [k for k in ("influxdb_hostname", "influxdb_org", "influxdb_bucket", "influxdb_token") if not raw.get(k)]
     if missing:
         raise ValueError(f"Options obligatoires manquantes : {', '.join(missing)}")
     opts = Options(**{k: raw.get(k) for k in Options.__dataclass_fields__})
@@ -343,12 +337,8 @@ def run(opts: Options) -> None:
             "(nom d'hôte affiché sur la page de l'add-on, ou adresse IP de Home Assistant)"
         )
     api_url = f"http://{host}:{opts.med_api_port}/api"
-    dsn = make_conninfo(
-        host=host, port=opts.postgres_port, dbname="myelectricaldata_client", user="grafana_ro",
-        password=opts.postgres_password,
-    )
     log_options(opts)
-    logger.info("Source : %s (API %s, PostgreSQL %s:%s)", host, api_url, host, opts.postgres_port)
+    logger.info("Source : API de MyElectricalData %s", api_url)
     logger.info(
         "Destination : %s://%s:%s, org %s, bucket %s",
         opts.influxdb_scheme, opts.influxdb_hostname, opts.influxdb_port, opts.influxdb_org, opts.influxdb_bucket,
@@ -364,7 +354,8 @@ def run(opts: Options) -> None:
             opts.influxdb_bucket, opts.influxdb_token, opts.influxdb_verify_ssl, opts.batch_size,
         )
         try:
-            with Source(api_url, dsn) as source:
+            with Source(api_url) as source:
+                source.check()
                 r = export_once(opts, source, influx)
             errors = len(r["errors"])
             logger.log(

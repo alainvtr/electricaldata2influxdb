@@ -1,7 +1,7 @@
 name: "electricaldata2influxdb"
-version: "0.3.0"
+version: "0.4.0"
 slug: "electricaldata2influxdb"
-description: "Envoie les données de l'add-on MyElectricalData new dans InfluxDB v2, au format de MyElectricalData v1"
+description: "Envoie les données de l'add-on MyElectricalData (v2) dans InfluxDB v2, au format de MyElectricalData v1"
 url: "https://github.com/alainvtr/electricaldata2influxdb"
 arch:
   - aarch64
@@ -20,8 +20,6 @@ options:
   influxdb_verify_ssl: true
   med_hostname: ""
   med_api_port: 8100
-  postgres_port: 5432
-  postgres_password: ""
   timezone: "UTC"
   interval_minutes: 60
   export_consumption: true
@@ -45,8 +43,6 @@ schema:
   influxdb_verify_ssl: bool
   med_hostname: str?
   med_api_port: port
-  postgres_port: port
-  postgres_password: password
   timezone: str
   interval_minutes: int(15,1440)
   export_consumption: bool

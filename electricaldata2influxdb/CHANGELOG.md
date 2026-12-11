@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Compatible avec l'add-on MyElectricalData v2 d'Alexbelgium (`enedisgateway2mqtt`), qui garde ses données dans une
+  base SQLite privée : l'add-on lit désormais tout par l'API locale de MyElectricalData (relevés, offres, Tempo,
+  EcoWatt), sans PostgreSQL. Il fonctionne aussi avec l'ancien add-on « MyElectricalData new ».
+- Options `postgres_password` et `postgres_port` retirées (`grafana_password` n'est plus nécessaire).
+- Détection automatique des slugs `enedisgateway2mqtt` et `myelectricaldata_new`, add-on démarré en priorité.
+
 ## 0.3.0
 
 - L'add-on et le dépôt s'appellent désormais electricaldata2influxdb (anciennement export2influxdb).

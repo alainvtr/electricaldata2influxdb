@@ -4,21 +4,20 @@ Envoie les données de **MyElectricalData v2** dans **InfluxDB v2**, au format d
 MyElectricalData v1 ([myelectricaldata_import](https://github.com/MyElectricalData/myelectricaldata_import)) :
 mêmes measurements, tags et champs, pour que les tableaux de bord Grafana de la v1 continuent de fonctionner.
 
-Il s'utilise sous forme d'add-on Home Assistant, à côté de l'add-on **MyElectricalData new**.
+Il s'utilise sous forme d'add-on Home Assistant, à côté de l'add-on **MyElectricalData** v2 (celui d'Alexbelgium, `enedisgateway2mqtt`, ou l'ancien « MyElectricalData new »).
 
 ## Add-on Home Assistant
 
-L'add-on lit la base PostgreSQL de l'add-on MyElectricalData new en lecture seule et son API locale, puis écrit dans
+L'add-on lit les données par l'API locale de l'add-on MyElectricalData (aucun accès à sa base), puis écrit dans
 InfluxDB v2 à intervalle régulier. Il ne modifie pas l'add-on MyElectricalData.
 
 ### Installation
 
-1. Dans l'add-on **MyElectricalData new**, onglet Configuration : renseignez `grafana_password`, puis redémarrez-le.
-2. **Paramètres > Modules complémentaires > Boutique** > menu ⋮ > **Dépôts** : ajoutez
+1. **Paramètres > Modules complémentaires > Boutique** > menu ⋮ > **Dépôts** : ajoutez
    `https://github.com/alainvtr/electricaldata2influxdb`.
-3. Installez **electricaldata2influxdb**. Home Assistant construit l'image lui-même.
-4. Onglet Configuration : InfluxDB (hostname, port, org, bucket, token) et `postgres_password` (= `grafana_password`).
-5. Démarrez l'add-on et suivez l'onglet Journal.
+2. Installez **electricaldata2influxdb**. Home Assistant construit l'image lui-même.
+3. Onglet Configuration : InfluxDB (hostname, port, org, bucket, token).
+4. Démarrez l'add-on et suivez l'onglet Journal.
 
 Le détail des options est dans [electricaldata2influxdb/DOCS.md](electricaldata2influxdb/DOCS.md).
 

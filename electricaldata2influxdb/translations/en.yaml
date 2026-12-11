@@ -7,9 +7,6 @@ configuration:
   med_hostname:
     name: MyElectricalData add-on host
     description: Empty = auto-detect
-  postgres_password:
-    name: PostgreSQL password (grafana_password)
-    description: Value of the grafana_password option of the MyElectricalData new add-on
   timezone:
     name: Time zone
     description: UTC matches v1 timestamps exactly; Europe/Paris gives local times

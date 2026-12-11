@@ -1,18 +1,18 @@
 # electricaldata2influxdb
 
-Cet add-on lit les données de l'add-on **MyElectricalData new** (client MyElectricalData v2) et les envoie dans
+Cet add-on lit les données de l'add-on **MyElectricalData** (client MyElectricalData v2, add-on d'Alexbelgium `enedisgateway2mqtt` ou ancien add-on « MyElectricalData new ») et les envoie dans
 **InfluxDB v2** dans le même format que l'export InfluxDB de MyElectricalData v1. Les tableaux de bord Grafana de la v1
 continuent donc de fonctionner.
 
-Il ne modifie pas l'add-on MyElectricalData : il lit sa base PostgreSQL en lecture seule et son API locale.
+Il ne modifie pas l'add-on MyElectricalData : il lit tout par son API locale (port 8100 sur le réseau interne de Home
+Assistant). Il n'a besoin d'aucun accès à sa base de données : l'add-on d'Alexbelgium garde une base SQLite dans
+son dossier privé, que les autres add-ons ne peuvent pas lire.
 
 ## Prérequis
 
-1. L'add-on **MyElectricalData new** installé et synchronisé.
-2. Dans sa configuration, l'option **`grafana_password`** renseignée (un mot de passe de votre choix), puis
-   l'add-on redémarré. Elle ouvre sa base PostgreSQL en lecture seule (utilisateur `grafana_ro`). Il n'est pas
-   nécessaire d'exposer le port 5432 dans la section Réseau : les add-ons communiquent par le réseau interne.
-3. Un serveur **InfluxDB v2** avec une organisation, un bucket et un token ayant les droits de lecture et d'écriture sur
+1. L'add-on **MyElectricalData** (v2) installé, démarré et synchronisé. Rien à régler de son côté : il n'est pas
+   nécessaire d'exposer son port 8100 dans la section Réseau, les add-ons communiquent par le réseau interne.
+2. Un serveur **InfluxDB v2** avec une organisation, un bucket et un token ayant les droits de lecture et d'écriture sur
    ce bucket.
 
 ## Configuration
@@ -22,8 +22,7 @@ Il ne modifie pas l'add-on MyElectricalData : il lit sa base PostgreSQL en lectu
 | `influxdb_scheme`, `influxdb_hostname`, `influxdb_port` | Adresse d'InfluxDB v2 |
 | `influxdb_org`, `influxdb_bucket` | Organisation et bucket |
 | `influxdb_token` | Token API (lecture et écriture sur le bucket) |
-| `postgres_password` | La valeur de `grafana_password` de l'add-on MyElectricalData new |
-| `med_hostname` | Vide : l'add-on MyElectricalData est trouvé automatiquement. Sinon, son nom d'hôte (affiché sur sa page d'information) ou l'adresse IP de Home Assistant |
+| `med_hostname` | Vide : l'add-on MyElectricalData est trouvé automatiquement (slug `enedisgateway2mqtt` ou `myelectricaldata_new`, celui qui est démarré en priorité). Sinon, son nom d'hôte (affiché sur sa page d'information) ou l'adresse IP de Home Assistant |
 | `timezone` | `UTC` (défaut) : horodatages identiques à la v1. `Europe/Paris` : heures exactes |
 | `interval_minutes` | Intervalle entre deux exports (60 par défaut) |
 | `export_*` | Données à envoyer : consommation, production, courbe de charge, Tempo, EcoWatt |
@@ -91,6 +90,10 @@ points plus anciens que la rétention du bucket ne sont pas envoyés.
 ## Dépannage
 
 - **« Add-on MyElectricalData introuvable »** : renseignez `med_hostname`.
-- **Erreur PostgreSQL d'authentification** : vérifiez que `postgres_password` est identique à `grafana_password` et
-  que l'add-on MyElectricalData a été redémarré après l'avoir défini.
+- **« API de MyElectricalData injoignable »** : vérifiez que l'add-on MyElectricalData est démarré. Le journal
+  affiche l'adresse utilisée ; si besoin, renseignez `med_hostname` (nom d'hôte de sa page d'information, par
+  exemple `db21ed7f-enedisgateway2mqtt`) et laissez `med_api_port` à 8100.
+- **Relevés et passerelle** : l'add-on demande les relevés entre les dates de la dernière synchronisation de
+  MyElectricalData, qui les sert depuis sa base. Seuls les jours absents de sa base sont demandés à la passerelle,
+  comme lorsqu'on ouvre les pages Consommation ou Production.
 - **« bucket introuvable » ou « token refusé »** : vérifiez l'organisation, le bucket et les droits du token.

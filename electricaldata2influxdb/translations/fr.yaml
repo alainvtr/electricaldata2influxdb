@@ -18,14 +18,9 @@ configuration:
     name: Vérifier le certificat TLS
   med_hostname:
     name: Hôte de l'add-on MyElectricalData
-    description: Vide = détection automatique. Sinon, nom d'hôte affiché sur la page de l'add-on MyElectricalData new, ou adresse IP de Home Assistant
+    description: Vide = détection automatique. Sinon, nom d'hôte affiché sur la page de l'add-on MyElectricalData, ou adresse IP de Home Assistant
   med_api_port:
     name: Port de l'interface MyElectricalData
-  postgres_port:
-    name: Port PostgreSQL de MyElectricalData
-  postgres_password:
-    name: Mot de passe PostgreSQL (grafana_password)
-    description: La valeur de l'option grafana_password de l'add-on MyElectricalData new
   timezone:
     name: Fuseau horaire
     description: UTC reproduit exactement les horodatages de la v1 ; Europe/Paris donne les heures exactes
