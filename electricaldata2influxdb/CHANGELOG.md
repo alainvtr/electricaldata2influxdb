@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- Détection automatique de l'add-on MyElectricalData réparée : la liste des add-ons est lue dans
+  `/supervisor/info`, permis à tout add-on (`/addons` répondait 403 Forbidden).
+
 ## 0.4.1
 
 - Si `med_hostname` ne répond pas (par exemple l'adresse IP de Home Assistant alors que le port 8100 de

@@ -49,24 +49,36 @@ def _matches(slug: str) -> bool:
 
 
 def discover_med_hostname() -> str | None:
-    """Nom d'hôte interne de l'add-on MyElectricalData, via l'API Supervisor (démarré de préférence)"""
+    """Nom d'hôte interne de l'add-on MyElectricalData, via l'API Supervisor (démarré de préférence)
+
+    /supervisor/info liste les add-ons installés et reste permis au rôle par défaut d'un add-on ;
+    /addons demande le rôle manager (403 sinon) et ne sert que de second essai.
+    """
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
+        logger.warning("Pas de jeton Supervisor : détection de l'add-on MyElectricalData impossible")
         return None
-    try:
-        response = httpx.get(
-            "http://supervisor/addons", headers={"Authorization": f"Bearer {token}"}, timeout=10.0
-        )
-        response.raise_for_status()
-        found = [a for a in response.json().get("data", {}).get("addons", []) if _matches(a.get("slug", ""))]
+    errors = []
+    for path in ("/supervisor/info", "/addons"):
+        try:
+            response = httpx.get(
+                f"http://supervisor{path}", headers={"Authorization": f"Bearer {token}"}, timeout=10.0
+            )
+            response.raise_for_status()
+            addons = (response.json().get("data") or {}).get("addons") or []
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{path} : {e}")
+            continue
+        found = [a for a in addons if _matches(a.get("slug", ""))]
         found.sort(key=lambda a: a.get("state") != "started")
-        if found:
-            if len(found) > 1:
-                logger.info("Add-ons MyElectricalData trouvés : %s ; utilisé : %s",
-                            ", ".join(a["slug"] for a in found), found[0]["slug"])
-            return found[0]["slug"].replace("_", "-")
-    except Exception as e:  # noqa: BLE001
-        logger.warning("Découverte de l'add-on MyElectricalData impossible : %s", e)
+        if not found:
+            logger.warning("Aucun add-on MyElectricalData (%s) parmi les add-ons installés", ", ".join(MED_ADDON_SLUGS))
+            return None
+        if len(found) > 1:
+            logger.info("Add-ons MyElectricalData trouvés : %s ; utilisé : %s",
+                        ", ".join(a["slug"] for a in found), found[0]["slug"])
+        return found[0]["slug"].replace("_", "-")
+    logger.warning("Découverte de l'add-on MyElectricalData impossible : %s", " ; ".join(errors))
     return None
 
 

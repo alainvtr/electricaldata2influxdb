@@ -91,3 +91,22 @@ def test_open_source_falls_back_to_internal_host(monkeypatch):
         assert source.api_url == "http://abc-enedisgateway2mqtt:8100/api"
         assert source.client is not None
     assert source.client is None
+
+
+def test_discover_uses_supervisor_info(monkeypatch):
+    seen = []
+
+    def fake_get(url, **kw):
+        seen.append(url)
+        req = httpx.Request("GET", url)
+        if url.endswith("/supervisor/info"):
+            return httpx.Response(200, request=req, json={"data": {"addons": [
+                {"slug": "a1_enedisgateway2mqtt", "state": "stopped"},
+                {"slug": "db21ed7f_enedisgateway2mqtt", "state": "started"},
+                {"slug": "core_mosquitto", "state": "started"}]}})
+        return httpx.Response(403, request=req)
+
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
+    monkeypatch.setattr(src.httpx, "get", fake_get)
+    assert src.discover_med_hostname() == "db21ed7f-enedisgateway2mqtt"
+    assert seen == ["http://supervisor/supervisor/info"]
