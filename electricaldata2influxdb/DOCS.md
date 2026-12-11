@@ -72,7 +72,7 @@ changé d'option tarifaire (par exemple de HP/HC à Base), les anciennes années
 Par défaut, `start_date` vaut `2026-11-26`, le jour où l'export de la v1 s'est arrêté (dernier point à 01h00) :
 l'add-on prend la suite de la v1 sans toucher à ce qu'elle a écrit. Si votre v1 s'est arrêtée plus tôt, mettez la date
 de son dernier point. Videz l'option seulement si vous n'avez jamais utilisé l'export InfluxDB de la v1 (bucket vide), ou dans les cas
-rares où un bucket doit être reconstruit (voir la section « Comparer deux buckets » du README).
+rares où un bucket doit être reconstruit (voir la section « Script de validation avant mise en production » du README).
 
 ## Données envoyées
 

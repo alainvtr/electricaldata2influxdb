@@ -56,19 +56,20 @@ Mêmes calculs qu'en v1 (`src/models/export_influxdb.py`) :
 - **Contrôle de synchronisation** : la v1 comptait les points sans filtrer par PDL ; ici le comptage est fait par PDL.
 - **Tempo et EcoWatt** sont réécrits à chaque export (peu de points), comme en v1.
 
-## Comparer deux buckets (rarement utile)
+## Script de validation avant mise en production
 
-En usage normal, ce script n'a pas lieu d'être utilisé. L'add-on prend la suite de la v1 dans le bucket existant à
-partir de `start_date`, sans toucher à l'historique écrit par la v1, et il ne faut pas vider ce bucket. Comparé à un
-bucket reconstruit, cet historique différerait d'ailleurs forcément sur le tag `measure_type` et le champ `price` :
-MyElectricalData v2 ne conserve pas les heures creuses ni les prix de la v1.
+Avant de brancher l'add-on sur le bucket de production (celui où la v1 écrivait), faites-le écrire dans un bucket de
+test, puis comparez ce bucket à celui de la v1 sur une période que les deux couvrent. Vous vérifiez ainsi que l'add-on
+écrit bien les mêmes points que la v1 avant de le mettre en production.
 
-Il ne sert que dans des cas rares :
+Les valeurs (`Wh`, `kWh`, `W`, `kW`) doivent être identiques. Le tag `measure_type` et le champ `price` ne le sont que
+si `usage_points` reprend les prix et les heures creuses de la configuration v1 (voir DOCS.md) : sinon, comparez avec
+`--ignore-tags measure_type --ignore-fields price`.
 
-- vous tenez à reconstruire un bucket de zéro, parce que celui de la v1 est perdu ou abîmé, ou pour passer
-  `timezone` à `Europe/Paris`, ce qui décale tous les points : vérifiez alors les valeurs avec
-  `--ignore-tags measure_type --ignore-fields price` ;
-- vous voulez vérifier, après la bascule, qu'il n'y a pas de doublons autour de `start_date`.
+Une fois l'add-on en production, il prend la suite de la v1 dans le bucket existant à partir de `start_date`, sans
+toucher à l'historique de la v1 : ne videz pas ce bucket. Le script peut encore servir ensuite pour vérifier qu'il n'y
+a pas de doublons autour de `start_date`, ou pour contrôler un bucket reconstruit de zéro (bucket v1 perdu ou abîmé,
+passage de `timezone` à `Europe/Paris`).
 
 `tools/compare_buckets.py` compare deux buckets InfluxDB v2, par exemple PROD (export v1) et TEST (add-on), en deux
 passes : chaque point de PROD doit exister à l'identique en TEST, puis chaque point de TEST doit exister à l'identique en
